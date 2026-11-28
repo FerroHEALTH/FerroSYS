@@ -10,6 +10,8 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.21.0]
+
 ### Fixed
 
 - Breaking: a group is judged steady on the interval of each ratio, which
