@@ -20,13 +20,10 @@ use thiserror::Error;
 use crate::fingerprint::Fingerprint;
 use crate::histogram::{self, HistogramError};
 use crate::quantile::{Quantile, QuantileName, quantile};
+use crate::steadiness::{GroupSteadiness, Ratio, Steadiness};
 
 /// The schema of the report this version writes and reads.
 pub const SCHEMA: u32 = 3;
-
-/// The band within which the second half's p50 and p95 must lie, as a
-/// share of the first half's.
-pub const STEADY: (f64, f64) = (0.8, 1.25);
 
 /// One run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -185,91 +182,6 @@ pub struct GroupReport {
     pub second_half: String,
 }
 
-/// The second half's p50 and p95 over the first's, of each group.
-///
-/// Each group is judged on its own, so how a plan weights its groups cannot
-/// move the verdict: the median of a mix of fast and slow groups in about
-/// equal shares falls between them and moves from half to half while every
-/// group holds steady. No specification governs this: our own design.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Steadiness {
-    /// The ratios of each group, by name.
-    pub groups: BTreeMap<String, Ratios>,
-}
-
-/// One group's second half over its first, on p50 and p95.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Ratios {
-    /// The p50 ratio, when both halves resolve it.
-    pub p50_ratio: Option<f64>,
-    /// The p95 ratio, when both halves resolve it.
-    pub p95_ratio: Option<f64>,
-}
-
-impl Ratios {
-    /// The ratios that exist.
-    fn values(self) -> impl Iterator<Item = f64> {
-        [self.p50_ratio, self.p95_ratio].into_iter().flatten()
-    }
-
-    /// Whether every ratio that exists lies within [`STEADY`].
-    #[must_use]
-    pub fn within(self) -> bool {
-        self.values().all(|r| (STEADY.0..=STEADY.1).contains(&r))
-    }
-
-    /// Each ratio of `self` over the same ratio of `other`.
-    fn over(self, other: Self) -> Self {
-        let over = |a: Option<f64>, b: Option<f64>| {
-            let (a, b) = (a?, b?);
-            (b > 0.0).then_some(a / b)
-        };
-        Self {
-            p50_ratio: over(self.p50_ratio, other.p50_ratio),
-            p95_ratio: over(self.p95_ratio, other.p95_ratio),
-        }
-    }
-}
-
-impl Steadiness {
-    /// Whether every group's ratios lie within [`STEADY`], and some group
-    /// resolves one.
-    #[must_use]
-    pub fn steady(&self) -> bool {
-        self.groups.values().any(|r| r.values().next().is_some())
-            && self.groups.values().all(|r| r.within())
-    }
-
-    /// The groups whose ratios lie outside [`STEADY`], by name.
-    pub fn unsteady(&self) -> impl Iterator<Item = (&str, &Ratios)> {
-        self.groups
-            .iter()
-            .filter(|(_, ratios)| !ratios.within())
-            .map(|(group, ratios)| (group.as_str(), ratios))
-    }
-
-    /// The steadiness of one arm over another's measured at the same time:
-    /// each group's ratios of `self` over the same group's of `other`. A
-    /// drift of the host reaches both arms and cancels; what is left is how
-    /// far the comparison of the two moved from the first half to the
-    /// second. A group only one arm holds is left out.
-    #[must_use]
-    pub fn over(&self, other: &Self) -> Self {
-        Self {
-            groups: self
-                .groups
-                .iter()
-                .filter_map(|(group, ratios)| {
-                    other
-                        .groups
-                        .get(group)
-                        .map(|base| (group.clone(), ratios.over(*base)))
-                })
-                .collect(),
-        }
-    }
-}
-
 /// A report that cannot be read, derived from or written.
 #[derive(Debug, Error)]
 pub enum ReportError {
@@ -347,16 +259,13 @@ impl LoadReport {
         let mut groups = BTreeMap::new();
         for (name, group) in &self.groups {
             let (first, second) = group.halves()?;
-            let ratio = |quantile_name| {
-                let a = quantile(&first, quantile_name).value_ms()?;
-                let b = quantile(&second, quantile_name).value_ms()?;
-                (a > 0.0).then_some(b / a)
-            };
+            let ratio = |name| Ratio::of(&quantile(&first, name), &quantile(&second, name));
             groups.insert(
                 name.clone(),
-                Ratios {
-                    p50_ratio: ratio(QuantileName::P50),
-                    p95_ratio: ratio(QuantileName::P95),
+                GroupSteadiness {
+                    samples: first.len().saturating_add(second.len()),
+                    p50: ratio(QuantileName::P50),
+                    p95: ratio(QuantileName::P95),
                 },
             );
         }
@@ -482,6 +391,7 @@ pub(crate) mod fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::steadiness::Judgement;
     use std::time::Duration;
 
     fn halves(first_ms: u64, second_ms: u64, n: u64) -> (Histogram<u64>, Histogram<u64>) {
@@ -525,7 +435,7 @@ mod tests {
         let steadiness = load_of(10, 20).steadiness().unwrap();
         assert!(!steadiness.steady(), "{steadiness:?}");
         assert!(
-            steadiness.groups["read"].p50_ratio.unwrap() > 1.9,
+            steadiness.groups["read"].p50.unwrap().value > 1.9,
             "{steadiness:?}"
         );
     }
@@ -561,7 +471,7 @@ mod tests {
         assert_eq!(
             vec!["slow"],
             steadiness
-                .unsteady()
+                .refusing()
                 .map(|(group, _)| group)
                 .collect::<Vec<_>>()
         );
@@ -577,6 +487,123 @@ mod tests {
             half
         };
         (fill(first), fill(second))
+    }
+
+    /// 80 samples spread over 10 to 13 ms and a tail of `tail` ms: the
+    /// shape of a group that holds 85 samples in each half of a phase.
+    fn sparse_half(tail: [u64; 5]) -> Histogram<u64> {
+        let mut half = histogram::empty();
+        for i in 0..80_u64 {
+            half.record(10_000 + (i * 37) % 3_000).unwrap();
+        }
+        for ms in tail {
+            half.record(ms * 1_000).unwrap();
+        }
+        half
+    }
+
+    fn sparse_load(first: [u64; 5], second: [u64; 5]) -> LoadReport {
+        let mut load = load_of(10, 10);
+        load.groups = ["a", "b", "c", "d", "e", "f", "g"]
+            .into_iter()
+            .map(|name| {
+                let group =
+                    GroupReport::new(170, &sparse_half(first), &sparse_half(second)).unwrap();
+                (name.to_owned(), group)
+            })
+            .collect();
+        load
+    }
+
+    // NOTE: no specification governs this: our own design; the p95 of 85 samples is their
+    // 81st, its interval reaches their largest, so its tail moving between halves is noise.
+    #[test]
+    fn groups_of_a_few_dozen_samples_whose_tails_move_are_judged_steady() {
+        let head = sparse_load([15, 16, 17, 30, 200], [25, 26, 28, 40, 300]);
+        let base = sparse_load([20, 22, 24, 40, 250], [20, 22, 24, 40, 250]);
+        let steadiness = head.steadiness().unwrap().over(&base.steadiness().unwrap());
+        let a = steadiness.groups["a"];
+        assert!(
+            a.p95.unwrap().value > 1.25,
+            "the point alone would refuse: {a:?}"
+        );
+        assert!(!a.p95.unwrap().informative(), "{a:?}");
+        assert!(a.p50.unwrap().steady(), "{a:?}");
+        assert!(steadiness.steady(), "{steadiness:?}");
+    }
+
+    #[test]
+    fn a_drift_whose_intervals_are_tight_refuses_the_window() {
+        let head = load_of(10, 20);
+        let base = load_of(10, 10);
+        let steadiness = head.steadiness().unwrap().over(&base.steadiness().unwrap());
+        assert!(
+            steadiness.groups["read"].p50.unwrap().refuses(),
+            "{steadiness:?}"
+        );
+        assert_eq!(
+            vec!["read"],
+            steadiness.refusing().map(|(g, _)| g).collect::<Vec<_>>()
+        );
+        assert!(!steadiness.steady(), "{steadiness:?}");
+    }
+
+    /// `n` samples in microseconds from `from_us`, each `growth` times the last:
+    /// a spread so wide that no quantile's interval can judge a window.
+    fn spread(n: u32, growth: f64, from_us: f64) -> impl Iterator<Item = u64> {
+        (0..n).map(move |i| {
+            let value = from_us * growth.powf(f64::from(i));
+            format!("{value:.0}").parse().unwrap()
+        })
+    }
+
+    #[test]
+    fn a_window_whose_intervals_are_all_too_wide_is_unjudged() {
+        let mut first = histogram::empty();
+        let mut second = histogram::empty();
+        for (a, b) in spread(25, 1.15, 1_000.0).zip(spread(25, 1.15, 1_025.0)) {
+            first.record(a).unwrap();
+            second.record(b).unwrap();
+        }
+        let mut load = load_of(10, 10);
+        load.groups = BTreeMap::from([(
+            "read".to_owned(),
+            GroupReport::new(50, &first, &second).unwrap(),
+        )]);
+        let steadiness = load.steadiness().unwrap();
+        assert_eq!(Judgement::Unjudged, steadiness.groups["read"].judgement());
+        assert!(steadiness.refusing().next().is_none(), "{steadiness:?}");
+        assert!(!steadiness.steady(), "{steadiness:?}");
+        let problem = crate::compare::unsteady(&steadiness, "the window's ratios").unwrap();
+        assert!(
+            problem.starts_with(
+                "the window's ratios judge no group carrying the most samples steady: read "
+            ),
+            "{problem}"
+        );
+    }
+
+    #[test]
+    fn a_small_steady_group_does_not_stand_for_the_largest() {
+        let mut load = load_of(10, 10);
+        let mut first = histogram::empty();
+        let mut second = histogram::empty();
+        for (a, b) in spread(300, 1.03, 1_000.0).zip(spread(300, 1.03, 1_025.0)) {
+            first.record(a).unwrap();
+            second.record(b).unwrap();
+        }
+        load.groups.insert(
+            "wide".to_owned(),
+            GroupReport::new(600, &first, &second).unwrap(),
+        );
+        let steadiness = load.steadiness().unwrap();
+        assert_eq!(Judgement::Steady, steadiness.groups["read"].judgement());
+        assert_eq!(
+            vec!["wide"],
+            steadiness.largest().map(|(g, _)| g).collect::<Vec<_>>()
+        );
+        assert_eq!(Judgement::Unjudged, steadiness.groups["wide"].judgement());
+        assert!(!steadiness.steady(), "{steadiness:?}");
     }
 
     #[test]

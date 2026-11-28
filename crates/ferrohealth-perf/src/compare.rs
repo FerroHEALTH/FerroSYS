@@ -27,7 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::baseline::{Baseline, Baselines, Shape};
 use crate::metric::{Kind, Metric};
-use crate::report::{IdleReport, LoadReport, Report, ReportError, STEADY, Steadiness};
+use crate::report::{IdleReport, LoadReport, Report, ReportError};
+use crate::steadiness::{GroupSteadiness, Ratio, STEADY, Steadiness};
 
 /// The problem of a run judged with no baseline.
 const NO_BASELINE: &str = "there is no baseline; write one with --update";
@@ -268,10 +269,6 @@ pub fn judge_file(
     Ok(verdict)
 }
 
-fn ratio(value: Option<f64>) -> String {
-    value.map_or_else(|| "not measurable".to_owned(), |r| format!("{r:.2}"))
-}
-
 /// What a judgement found before its outcome is drawn.
 #[derive(Debug, Default)]
 pub(crate) struct Findings {
@@ -399,32 +396,52 @@ pub(crate) fn lag_problem(phase: &LoadReport) -> Option<String> {
     })
 }
 
-/// The problem of `steadiness` outside [`STEADY`], its ratios named by
-/// `what`, each group out of range named with its own.
+/// The problem of a `steadiness` that is not steady, its ratios named by
+/// `what`: each group whose interval lies wholly outside [`STEADY`], or
+/// else the groups carrying the most samples, none of which it could judge
+/// steady.
 pub(crate) fn unsteady(steadiness: &Steadiness, what: &str) -> Option<String> {
     if steadiness.steady() {
         return None;
     }
-    let groups: Vec<String> = steadiness
-        .unsteady()
-        .map(|(group, ratios)| {
-            format!(
-                "{group} {} and {}",
-                ratio(ratios.p50_ratio),
-                ratio(ratios.p95_ratio)
-            )
-        })
+    let refusing: Vec<String> = steadiness
+        .refusing()
+        .map(|(name, group)| format!("{name} {}", ratios(group)))
         .collect();
-    Some(if groups.is_empty() {
+    if !refusing.is_empty() {
+        return Some(format!(
+            "{what} are, by group, {}, wholly outside {} to {}",
+            refusing.join("; "),
+            STEADY.0,
+            STEADY.1
+        ));
+    }
+    let largest: Vec<String> = steadiness
+        .largest()
+        .map(|(name, group)| format!("{name} {} over {} samples", ratios(group), group.samples))
+        .collect();
+    Some(if largest.is_empty() {
         format!("{what} resolve in no group")
     } else {
         format!(
-            "{what} are, by group, {}, outside {} to {}",
-            groups.join("; "),
+            "{what} judge no group carrying the most samples steady: {}, too wide to tell or \
+             straddling {} to {}",
+            largest.join("; "),
             STEADY.0,
             STEADY.1
         )
     })
+}
+
+/// A group's p50 and p95 ratios, each with its interval.
+fn ratios(group: &GroupSteadiness) -> String {
+    let one = |r: Option<Ratio>| {
+        r.map_or_else(
+            || "none".to_owned(),
+            |r| format!("{:.2} ({:.2} to {:.2})", r.value, r.low, r.high),
+        )
+    };
+    format!("{} and {}", one(group.p50), one(group.p95))
 }
 
 /// The failed requests of the first load phase and its confirmations.

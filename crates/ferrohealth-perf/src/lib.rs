@@ -30,7 +30,8 @@
 //!   latencies.
 //! - [`report`], [`metric`] and [`fingerprint`]: the JSON report and what
 //!   it measured on which host.
-//! - [`baseline`] and [`compare`]: `perf/baseline.toml` and the judgement.
+//! - [`baseline`] and [`compare`]: `perf/baseline.toml` and the judgement,
+//!   with [`steadiness`] deciding whether a window can be judged.
 //! - [`summary`]: the Markdown step summary.
 //! - [`run`]: one run, end to end, and [`ab`]: one A/B run, with
 //!   [`values`] filling each arm's plan.
@@ -52,6 +53,7 @@ pub mod process;
 pub mod quantile;
 pub mod report;
 pub mod run;
+pub mod steadiness;
 pub mod summary;
 pub mod template;
 pub mod values;

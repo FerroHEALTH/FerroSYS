@@ -10,6 +10,23 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.21.0]
+
+### Fixed
+
+- Breaking: a group is judged steady on the interval of each ratio, which
+  the halves' 95 % rank intervals bound, and no longer on its point alone.
+  A group refuses the window only when an interval lies wholly outside 0.8
+  to 1.25. A ratio wider than that band says nothing, and a window is
+  steady only when no group refuses and a group carrying the most samples
+  is judged steady, so the p95 of a few dozen samples can no longer refuse
+  a window on noise, and a window too sparse to judge cannot be judged.
+  `Steadiness` and `STEADY` move from `report` to the new `steadiness`
+  module, `Ratios` is replaced by `GroupSteadiness`, which holds its
+  `samples` and a `Ratio` with `low` and `high` per quantile, and
+  `Steadiness::unsteady` by `refusing`, `largest` and
+  `GroupSteadiness::judgement` (#486).
+
 ## [0.20.0] - 2026-11-28
 
 ### Changed
