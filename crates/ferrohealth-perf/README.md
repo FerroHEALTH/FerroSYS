@@ -40,12 +40,15 @@ baseline the product committed.
    the p50, p95 and p99 with their 95 % rank intervals (a quantile with too
    few samples is withheld: p99 needs 100), and overall the throughput,
    the peak memory, the CPU time per request and the transactions per
-   request. In every group, the second half of the window must match the
-   first within 0.8 to 1.25 on p50 and p95, or the run is not steady and
-   cannot be judged. Each group is held to the band on its own, so a plan's
-   weights cannot decide it: the median of an even mix of fast and slow
-   groups falls between them and moves from half to half while each group
-   holds steady.
+   request. In every group, the second half of the window is compared with
+   the first on p50 and p95, each ratio with the interval the halves' rank
+   intervals bound it to. A group whose interval lies wholly outside 0.8 to
+   1.25 makes the run not steady, and it cannot be judged. A ratio wider
+   than that band says nothing, so the run is steady only when no group
+   refuses and a group carrying the most samples is judged steady. Each
+   group is held to the band on its own, so a plan's weights cannot decide
+   it: the median of an even mix of fast and slow groups falls between them
+   and moves from half to half while each group holds steady.
    A phase where every route's p99 is over `stall_ratio` (10 by default)
    times its p50 at once marks a stalled runner: it is reported, never
    judged, and the run exits 2.
