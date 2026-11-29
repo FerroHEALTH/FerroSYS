@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
+use ferrohealth_perf::ab::instances::Instances;
 use ferrohealth_perf::ab::{AbOptions, AbReport, ArmValues, DEFAULT_PAIRS, Server};
 use ferrohealth_perf::baseline::Baselines;
 use ferrohealth_perf::compare::judge_file;
@@ -133,54 +134,60 @@ struct AbArgs {
     /// The plan: limits, load, tolerances and request set.
     #[arg(long, value_name = "PATH", default_value = "perf/plan.toml")]
     plan: PathBuf,
-    /// The base server's base URL.
-    #[arg(long, value_name = "URL")]
-    base_url: String,
-    /// The base server's process id.
+    /// The base URL of each of the base's instances, in the order the pairs
+    /// take them; repeat it for each instance. Two instances or more put the
+    /// spread between instances of one build into the noise floor.
+    #[arg(long, value_name = "URL", required = true)]
+    base_url: Vec<String>,
+    /// The process id of each base instance, in the order of `--base-url`.
     #[arg(long, value_name = "PID", group = "base", required_unless_present_any = ["base_cgroup", "base_container"])]
-    base_pid: Option<u32>,
-    /// The base server's cgroup v2 directory.
+    base_pid: Vec<u32>,
+    /// The cgroup v2 directory of each base instance.
     #[arg(long, value_name = "DIR", group = "base")]
-    base_cgroup: Option<PathBuf>,
-    /// The base server's container id, full or leading.
+    base_cgroup: Vec<PathBuf>,
+    /// The container id of each base instance, full or leading.
     #[arg(long, value_name = "ID", group = "base")]
-    base_container: Option<String>,
-    /// The base server's PostgreSQL database, whose transactions are
-    /// counted.
+    base_container: Vec<String>,
+    /// The PostgreSQL database of each base instance, whose transactions
+    /// are counted; none, or one per instance.
     #[arg(
         long,
         value_name = "URL",
         env = "FERROHEALTH_PERF_BASE_DATABASE_URL",
         hide_env_values = true
     )]
-    base_database_url: Option<String>,
-    /// The base server's MLLP listener, `host:port`.
+    base_database_url: Vec<String>,
+    /// The MLLP listener of each base instance, `host:port`; none, or one
+    /// per instance.
     #[arg(long, value_name = "HOST:PORT")]
-    base_mllp_address: Option<String>,
-    /// The head server's base URL.
-    #[arg(long, value_name = "URL")]
-    head_url: String,
-    /// The head server's process id.
+    base_mllp_address: Vec<String>,
+    /// The base URL of each of the head's instances, as `--base-url` is of
+    /// the base's; the idle phase measures the first.
+    #[arg(long, value_name = "URL", required = true)]
+    head_url: Vec<String>,
+    /// The process id of each head instance, in the order of `--head-url`.
     #[arg(long, value_name = "PID", group = "head", required_unless_present_any = ["head_cgroup", "head_container"])]
-    head_pid: Option<u32>,
-    /// The head server's cgroup v2 directory.
+    head_pid: Vec<u32>,
+    /// The cgroup v2 directory of each head instance.
     #[arg(long, value_name = "DIR", group = "head")]
-    head_cgroup: Option<PathBuf>,
-    /// The head server's container id, full or leading.
+    head_cgroup: Vec<PathBuf>,
+    /// The container id of each head instance, full or leading.
     #[arg(long, value_name = "ID", group = "head")]
-    head_container: Option<String>,
-    /// The head server's PostgreSQL database, whose transactions are
-    /// counted and held to the idle limit.
+    head_container: Vec<String>,
+    /// The PostgreSQL database of each head instance, whose transactions
+    /// are counted and, for the first, held to the idle limit; none, or one
+    /// per instance.
     #[arg(
         long,
         value_name = "URL",
         env = "FERROHEALTH_PERF_HEAD_DATABASE_URL",
         hide_env_values = true
     )]
-    head_database_url: Option<String>,
-    /// The head server's MLLP listener, `host:port`.
+    head_database_url: Vec<String>,
+    /// The MLLP listener of each head instance, `host:port`; none, or one
+    /// per instance.
     #[arg(long, value_name = "HOST:PORT")]
-    head_mllp_address: Option<String>,
+    head_mllp_address: Vec<String>,
     /// Where the cgroup v2 hierarchy is mounted.
     #[arg(long, value_name = "DIR", default_value = "/sys/fs/cgroup")]
     cgroup_root: PathBuf,
@@ -189,8 +196,9 @@ struct AbArgs {
     #[arg(long, value_name = "N", default_value_t = DEFAULT_PAIRS, value_parser = even_pairs)]
     pairs: u32,
     /// A value of the base's plan, `NAME=VALUE`, filling each `@NAME@` of
-    /// its request paths, header values, bodies and message files; repeat
-    /// it for each name.
+    /// its request paths, header values, bodies and message files on every
+    /// instance, or `N:NAME=VALUE` on instance `N` alone, from 1; repeat it
+    /// for each name.
     #[arg(long = "base-var", value_name = "NAME=VALUE")]
     base_vars: Vec<String>,
     /// A value of the head's plan, as `--base-var` is of the base's.
@@ -317,34 +325,40 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
 }
 
 fn ab_command(args: AbArgs) -> Result<u8, Box<dyn Error>> {
+    let base = servers(
+        "base",
+        Arm {
+            urls: args.base_url,
+            pids: args.base_pid,
+            cgroups: args.base_cgroup,
+            containers: args.base_container,
+            databases: args.base_database_url,
+            mllp: args.base_mllp_address,
+        },
+        &args.cgroup_root,
+    )?;
+    let head = servers(
+        "head",
+        Arm {
+            urls: args.head_url,
+            pids: args.head_pid,
+            cgroups: args.head_cgroup,
+            containers: args.head_container,
+            databases: args.head_database_url,
+            mllp: args.head_mllp_address,
+        },
+        &args.cgroup_root,
+    )?;
     let values = ArmValues {
-        base: Values::parse(&args.base_vars).map_err(|e| format!("--base-var: {e}"))?,
-        head: Values::parse(&args.head_vars).map_err(|e| format!("--head-var: {e}"))?,
+        base: Values::per_instance(&args.base_vars, base.count())
+            .map_err(|e| format!("--base-var: {e}"))?,
+        head: Values::per_instance(&args.head_vars, head.count())
+            .map_err(|e| format!("--head-var: {e}"))?,
     };
     let options = AbOptions {
         plan: Plan::read(&args.plan)?,
-        base: Server {
-            target: target(
-                args.base_pid,
-                args.base_cgroup,
-                args.base_container,
-                &args.cgroup_root,
-            )?,
-            url: SecretUrl::new(args.base_url),
-            database_url: args.base_database_url.map(SecretUrl::new),
-            mllp_address: args.base_mllp_address,
-        },
-        head: Server {
-            target: target(
-                args.head_pid,
-                args.head_cgroup,
-                args.head_container,
-                &args.cgroup_root,
-            )?,
-            url: SecretUrl::new(args.head_url),
-            database_url: args.head_database_url.map(SecretUrl::new),
-            mllp_address: args.head_mllp_address,
-        },
+        base,
+        head,
         pairs: args.pairs,
         out_dir: args.out_dir,
     };
@@ -354,6 +368,61 @@ fn ab_command(args: AbArgs) -> Result<u8, Box<dyn Error>> {
     Ok(result.verdict.outcome.code())
 }
 
+/// The flags that name one arm's instances.
+struct Arm {
+    urls: Vec<String>,
+    pids: Vec<u32>,
+    cgroups: Vec<PathBuf>,
+    containers: Vec<String>,
+    databases: Vec<String>,
+    mllp: Vec<String>,
+}
+
+/// The instances of the arm `name`: one per URL, each with the process,
+/// cgroup or container in the same place, and a database and an MLLP
+/// listener when every instance has one.
+fn servers(name: &str, arm: Arm, cgroup_root: &Path) -> Result<Instances<Server>, Box<dyn Error>> {
+    let count = arm.urls.len();
+    let each = |given: usize, flag: &str, optional: bool| {
+        if given == count || (optional && given == 0) {
+            Ok(())
+        } else {
+            Err(format!(
+                "--{name}-url names {count} instance(s) but --{name}-{flag} {given}"
+            ))
+        }
+    };
+    let targets: Vec<Target> = if !arm.pids.is_empty() {
+        each(arm.pids.len(), "pid", false)?;
+        arm.pids.into_iter().map(Target::Pid).collect()
+    } else if !arm.cgroups.is_empty() {
+        each(arm.cgroups.len(), "cgroup", false)?;
+        arm.cgroups.into_iter().map(Target::Cgroup).collect()
+    } else {
+        each(arm.containers.len(), "container", false)?;
+        arm.containers
+            .iter()
+            .map(|id| container_cgroup(cgroup_root, id).map(Target::Cgroup))
+            .collect::<Result<_, _>>()?
+    };
+    each(arm.databases.len(), "database-url", true)?;
+    each(arm.mllp.len(), "mllp-address", true)?;
+    let mut databases = arm.databases.into_iter().map(SecretUrl::new);
+    let mut mllp = arm.mllp.into_iter();
+    let built = arm
+        .urls
+        .into_iter()
+        .zip(targets)
+        .map(|(url, target)| Server {
+            target,
+            url: SecretUrl::new(url),
+            database_url: databases.next(),
+            mllp_address: mllp.next(),
+        })
+        .collect();
+    Instances::from_vec(built).ok_or_else(|| format!("--{name}-url names no instance").into())
+}
+
 fn compare_command(args: &CompareArgs) -> Result<u8, Box<dyn Error>> {
     let report = match Report::read(&args.report) {
         Ok(report) => report,
@@ -361,7 +430,7 @@ fn compare_command(args: &CompareArgs) -> Result<u8, Box<dyn Error>> {
         Err(ReportError::Parse { .. }) => {
             let report = AbReport::read(&args.report)?;
             let values = ferrohealth_perf::ab::recorded_values(&args.report)?;
-            let verdict = ferrohealth_perf::ab::judge(&report)?;
+            let verdict = ferrohealth_perf::ab::judge::judge(&report)?;
             publish(
                 &summary::ab_markdown_with_values(&report, &verdict, &values),
                 args.output.summary.as_deref(),

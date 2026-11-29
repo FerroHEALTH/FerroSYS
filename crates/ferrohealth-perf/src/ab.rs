@@ -21,22 +21,29 @@
 //! and so on, with an even count of pairs (#283); the arm that leads is
 //! recorded with each pair as its `first`.
 //!
-//! Each load metric is judged as the head's median over its phases against
-//! the base's. The limit is the larger of the plan's `[tolerance]` and the
-//! noise floor, the worse of the two arms' spread ([`crate::baseline::across`]).
-//! The metric fails when that median breaches the limit and the head
-//! breaches it in most of the pairs, so a stall in one phase does not fail
-//! the gate and a real regression, which repeats, does. A pair whose phase
-//! stalled or lagged, or whose comparison moved within the window (the
-//! head's ratio of halves over the base's), cannot be judged; the run
-//! measures up to [`EXTRA_PAIRS`] more in its place, and without the pairs
-//! it wanted it exits 2, as in a run against a baseline; a breach outranks
-//! it.
+//! Each load metric is judged on the median over the pairs of the head's
+//! value over the base's in that pair ([`judge::judge`]). The limit is the larger
+//! of the plan's `[tolerance]` and the noise floor, the widest of the two
+//! arms' spread and the spread of those ratios
+//! ([`crate::baseline::across`]). The metric fails when that median ratio
+//! breaches the limit and the head breaches it in most of the pairs, so a
+//! stall in one phase does not fail the gate and a real regression, which
+//! repeats, does. Each arm may run on two instances or more, which the
+//! pairs take in turn ([`instances`]), so a difference between two
+//! instances of one build reaches the floor instead of the verdict. A pair
+//! whose phase stalled or lagged, or whose comparison moved within the
+//! window (the head's ratio of halves over the base's), cannot be judged;
+//! the run measures up to [`EXTRA_PAIRS`] more in its place, and without
+//! the pairs it wanted it exits 2, as in a run against a baseline; a breach
+//! outranks it.
 //!
-//! [`run_with`] fills each arm's copy of the plan with that arm's
-//! [`Values`], so a request can name an id each arm's server assigned on
-//! its own (#286); the report records the values of both. No
+//! [`run_with`] fills each instance's copy of the plan with that instance's
+//! [`Values`], so a request can name an id each server assigned on its own
+//! (#286); the report records the values of every instance. No
 //! specification governs the mode: our own design (#278).
+
+pub mod instances;
+pub mod judge;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -48,11 +55,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::time::Instant;
 
-use crate::baseline::{Tolerances, across};
-use crate::compare::{Check, Findings, Limit, Verdict, add_failures, lag_problem, unsteady};
+use crate::baseline::Tolerances;
+use crate::compare::Verdict;
 use crate::fingerprint::Fingerprint;
 use crate::load::Endpoints;
-use crate::metric::{self, Metric};
 use crate::plan::Plan;
 use crate::process::Target;
 use crate::report::{IdleReport, LoadReport, PlanIdentity, ReportError, TargetInfo};
@@ -61,9 +67,12 @@ use crate::run::{
 };
 use crate::summary;
 use crate::values::{Values, ValuesError};
+use instances::Instances;
+use judge::{judge, pair_problems};
 
-/// The schema of the A/B report this version writes and reads.
-pub const SCHEMA: u32 = 1;
+/// The schema of the A/B report this version writes; it reads every schema
+/// from 1, whose report names one instance per arm.
+pub const SCHEMA: u32 = 2;
 
 /// The pairs of load phases a run measures unless told otherwise, an even
 /// count.
@@ -137,10 +146,11 @@ pub struct Server {
 pub struct AbOptions {
     /// The plan, the head's.
     pub plan: Plan,
-    /// The server built from the base.
-    pub base: Server,
-    /// The server built from the change.
-    pub head: Server,
+    /// The instances of the server built from the base.
+    pub base: Instances<Server>,
+    /// The instances of the server built from the change; the idle phase
+    /// measures the first.
+    pub head: Instances<Server>,
     /// The pairs of load phases, an even count of at least two; [`run`]
     /// measures one pair more for an odd count, and two for a count under
     /// two.
@@ -155,6 +165,12 @@ pub struct AbOptions {
 pub struct Pair {
     /// The arm measured first.
     pub first: Arm,
+    /// The base's instance, from 0; 0 in a report of schema 1.
+    #[serde(default)]
+    pub base_instance: u32,
+    /// The head's instance, from 0; 0 in a report of schema 1.
+    #[serde(default)]
+    pub head_instance: u32,
     /// The base's phase.
     pub base: LoadReport,
     /// The head's phase.
@@ -190,10 +206,11 @@ pub struct AbReport {
     pub plan: PlanIdentity,
     /// The tolerances the plan names.
     pub tolerance: Tolerances,
-    /// The base server.
-    pub base: TargetInfo,
-    /// The head server.
-    pub head: TargetInfo,
+    /// The base's instances, in the order the pairs take them.
+    pub base: Vec<TargetInfo>,
+    /// The head's instances, in the order the pairs take them; the idle
+    /// phase measured the first.
+    pub head: Vec<TargetInfo>,
     /// The head's idle phase.
     pub idle: IdleReport,
     /// The pairs of load phases, in the order they ran.
@@ -202,7 +219,7 @@ pub struct AbReport {
     /// arm; zero in a report written before 0.9.0, which judges every pair.
     #[serde(default)]
     pub wanted: u32,
-    /// The judgement the run wrote, for a reader; [`judge`] derives it
+    /// The judgement the run wrote, for a reader; [`judge::judge`] derives it
     /// again from the phases.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
@@ -219,9 +236,10 @@ impl AbReport {
         let (mut value, parse) = crate::report::read_json(path)?;
         if let Some(object) = value.as_object_mut() {
             object.remove(VALUES);
+            each_arm_a_list(object);
         }
         let report: Self = serde_json::from_value(value).map_err(parse)?;
-        if report.schema == SCHEMA {
+        if (1..=SCHEMA).contains(&report.schema) {
             Ok(report)
         } else {
             Err(ReportError::Schema(report.schema))
@@ -229,32 +247,42 @@ impl AbReport {
     }
 }
 
-/// The plan values of each arm, [`crate::values`].
+/// The `base` and `head` of a written object as lists: a report or its
+/// values of schema 1 name one per arm.
+fn each_arm_a_list(object: &mut serde_json::Map<String, serde_json::Value>) {
+    for arm in ["base", "head"] {
+        if let Some(one) = object.get_mut(arm).filter(|v| !v.is_array()) {
+            *one = serde_json::Value::Array(vec![one.take()]);
+        }
+    }
+}
+
+/// The plan values of each instance of each arm, [`crate::values`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArmValues {
-    /// The base's.
+    /// The base's, one per instance.
     #[serde(default)]
-    pub base: Values,
-    /// The head's.
+    pub base: Vec<Values>,
+    /// The head's, one per instance.
     #[serde(default)]
-    pub head: Values,
+    pub head: Vec<Values>,
 }
 
 impl ArmValues {
-    /// The values of `arm`.
+    /// The values of each instance of `arm`.
     #[must_use]
-    pub fn of(&self, arm: Arm) -> &Values {
+    pub fn of(&self, arm: Arm) -> &[Values] {
         match arm {
             Arm::Base => &self.base,
             Arm::Head => &self.head,
         }
     }
 
-    /// Whether neither arm has a value.
+    /// Whether no instance has a value.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.base.is_empty() && self.head.is_empty()
+        self.base.iter().chain(&self.head).all(Values::is_empty)
     }
 }
 
@@ -262,14 +290,26 @@ impl ArmValues {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum AbError {
-    /// An arm's values cannot fill the plan; no load was sent.
-    #[error("the {arm}'s plan values are refused")]
+    /// An instance's values cannot fill the plan; no load was sent.
+    #[error("the {arm}'s plan values are refused for its instance {instance}")]
     Values {
         /// The arm.
         arm: Arm,
+        /// The instance, from 1.
+        instance: usize,
         /// Why.
         #[source]
         source: ValuesError,
+    },
+    /// An arm was given values for another count of instances than it has.
+    #[error("the {arm} has {instances} instance(s) but values for {values}")]
+    Instances {
+        /// The arm.
+        arm: Arm,
+        /// Its instances.
+        instances: usize,
+        /// The instances it has values for.
+        values: usize,
     },
     /// The run failed.
     #[error(transparent)]
@@ -297,20 +337,35 @@ struct Side {
     instruments: Instruments,
 }
 
-/// The two servers.
+/// The instances of the two servers.
 #[derive(Debug)]
 struct Arms {
-    base: Side,
-    head: Side,
+    base: Instances<Side>,
+    head: Instances<Side>,
 }
 
 impl Arms {
-    fn of(&self, arm: Arm) -> &Side {
+    fn of(&self, arm: Arm) -> &Instances<Side> {
         match arm {
             Arm::Base => &self.base,
             Arm::Head => &self.head,
         }
     }
+}
+
+/// The sides of `servers`, instance `i` over `plans[i]` and filled with
+/// `values[i]` when there are values.
+async fn sides(
+    servers: &Instances<Server>,
+    plans: Vec<Plan>,
+    values: Option<&[Values]>,
+) -> Result<Instances<Side>, RunError> {
+    let mut built = Vec::new();
+    for (index, (server, plan)) in servers.iter().zip(plans).enumerate() {
+        let values = values.and_then(|all| all.get(index));
+        built.push(side(plan, server, values).await?);
+    }
+    Instances::from_vec(built).ok_or(RunError::NoInstance)
 }
 
 /// The side of `server` over `plan`, its message files filled with
@@ -353,7 +408,13 @@ const VALUES: &str = "values";
 pub fn recorded_values(path: &Path) -> Result<ArmValues, ReportError> {
     let (value, parse) = crate::report::read_json(path)?;
     match value.get(VALUES) {
-        Some(values) => serde_json::from_value(values.clone()).map_err(parse),
+        Some(values) => {
+            let mut values = values.clone();
+            if let Some(object) = values.as_object_mut() {
+                each_arm_a_list(object);
+            }
+            serde_json::from_value(values).map_err(parse)
+        }
         None => Ok(ArmValues::default()),
     }
 }
@@ -368,51 +429,74 @@ pub fn recorded_values(path: &Path) -> Result<ArmValues, ReportError> {
 /// URL, a server or database that cannot be read, a load phase that fails,
 /// or a report that cannot be written.
 pub async fn run(options: &AbOptions) -> Result<AbResult, RunError> {
-    let plans = (options.plan.clone(), options.plan.clone());
+    let plans = |servers: &Instances<Server>| vec![options.plan.clone(); servers.count()];
+    let plans = (plans(&options.base), plans(&options.head));
     carry_out(options, plans, None).await
 }
 
-/// Carries out the A/B run of [`run`], each arm's plan filled with its
-/// `values`.
+/// Carries out the A/B run of [`run`], each instance's plan filled with
+/// its `values`.
 ///
 /// Every placeholder of the requests and the message files needs a value
-/// for both arms, and every value a placeholder.
+/// for every instance, and every value a placeholder.
 ///
 /// # Errors
 ///
-/// [`AbError::Values`] before any phase when an arm's values cannot fill
-/// the plan, naming the arm, and [`AbError::Run`] for every error of
+/// [`AbError::Instances`] when an arm has values for another count of
+/// instances, [`AbError::Values`] before any phase when an instance's values
+/// cannot fill the plan, naming it, and [`AbError::Run`] for every error of
 /// [`run`].
 pub async fn run_with(options: &AbOptions, values: &ArmValues) -> Result<AbResult, AbError> {
-    let fill = |arm| {
-        values
-            .of(arm)
-            .fill_plan(&options.plan)
-            .map_err(|source| AbError::Values { arm, source })
+    let fill = |arm, servers: &Instances<Server>| {
+        let given = values.of(arm);
+        if given.len() != servers.count() {
+            return Err(AbError::Instances {
+                arm,
+                instances: servers.count(),
+                values: given.len(),
+            });
+        }
+        given
+            .iter()
+            .enumerate()
+            .map(|(index, values)| {
+                values
+                    .fill_plan(&options.plan)
+                    .map_err(|source| AbError::Values {
+                        arm,
+                        instance: index.saturating_add(1),
+                        source,
+                    })
+            })
+            .collect::<Result<Vec<_>, _>>()
     };
-    let plans = (fill(Arm::Base)?, fill(Arm::Head)?);
+    let plans = (
+        fill(Arm::Base, &options.base)?,
+        fill(Arm::Head, &options.head)?,
+    );
     Ok(carry_out(options, plans, Some(values)).await?)
 }
 
 async fn carry_out(
     options: &AbOptions,
-    (base_plan, head_plan): (Plan, Plan),
+    (base_plans, head_plans): (Vec<Plan>, Vec<Plan>),
     values: Option<&ArmValues>,
 ) -> Result<AbResult, RunError> {
     let plan = &options.plan;
     let (credentials, client) = client(plan)?;
-    let _clearing = credentials
-        .keep_cleared(vec![
-            server_url(&options.base.url)?,
-            server_url(&options.head.url)?,
-        ])
-        .await?;
+    let urls = options
+        .base
+        .iter()
+        .chain(options.head.iter())
+        .map(|server| server_url(&server.url))
+        .collect::<Result<Vec<_>, _>>()?;
+    let _clearing = credentials.keep_cleared(urls).await?;
     let arms = Arms {
-        base: side(base_plan, &options.base, values.map(|v| &v.base)).await?,
-        head: side(head_plan, &options.head, values.map(|v| &v.head)).await?,
+        base: sides(&options.base, base_plans, values.map(|v| v.of(Arm::Base))).await?,
+        head: sides(&options.head, head_plans, values.map(|v| v.of(Arm::Head))).await?,
     };
     let started = now();
-    let idle = idle_phase(plan, &arms.head.instruments).await?;
+    let idle = idle_phase(plan, &arms.head.first().instruments).await?;
     let mut pairs: Vec<Pair> = Vec::new();
     let lag = Duration::try_from_secs_f64(0.5 / plan.load.rate).unwrap_or(Duration::ZERO);
     let wanted = even_pairs(options.pairs);
@@ -433,15 +517,27 @@ async fn carry_out(
             .checked_add(PHASE_LEAD)
             .unwrap_or_else(Instant::now);
         let follow = lead.checked_add(lag).unwrap_or(lead);
+        let (base_instance, base_side) = arms.of(Arm::Base).of_pair(index);
+        let (head_instance, head_side) = arms.of(Arm::Head).of_pair(index);
+        let (leader, follower) = match first {
+            Arm::Base => (base_side, head_side),
+            Arm::Head => (head_side, base_side),
+        };
         let (one, two) = tokio::try_join!(
-            phase(arms.of(first), &client, &credentials, lead),
-            phase(arms.of(first.other()), &client, &credentials, follow),
+            phase(leader, &client, &credentials, lead),
+            phase(follower, &client, &credentials, follow),
         )?;
         let (base, head) = match first {
             Arm::Base => (one, two),
             Arm::Head => (two, one),
         };
-        let pair = Pair { first, base, head };
+        let pair = Pair {
+            first,
+            base_instance,
+            head_instance,
+            base,
+            head,
+        };
         if pair_problems(&pair)?.is_empty()
             && let Some(judgeable) = kept.get_mut(&first)
         {
@@ -449,16 +545,6 @@ async fn carry_out(
         }
         pairs.push(pair);
     }
-    let describe = |server: &Server, side: &Side| TargetInfo {
-        process: server.target.describe(),
-        base_url: server.url.redacted(),
-        database: side
-            .instruments
-            .database
-            .as_ref()
-            .map(|d| d.name().to_owned()),
-        mllp: side.endpoints.mllp_address().map(str::to_owned),
-    };
     let mut report = AbReport {
         schema: SCHEMA,
         tool: env!("CARGO_PKG_VERSION").to_owned(),
@@ -492,6 +578,24 @@ async fn carry_out(
     })
 }
 
+/// Each instance of an arm as the report names it.
+fn describe(servers: &Instances<Server>, sides: &Instances<Side>) -> Vec<TargetInfo> {
+    servers
+        .iter()
+        .zip(sides.iter())
+        .map(|(server, side)| TargetInfo {
+            process: server.target.describe(),
+            base_url: server.url.redacted(),
+            database: side
+                .instruments
+                .database
+                .as_ref()
+                .map(|d| d.name().to_owned()),
+            mllp: side.endpoints.mllp_address().map(str::to_owned),
+        })
+        .collect()
+}
+
 /// One load phase of `side`.
 async fn phase(
     side: &Side,
@@ -514,235 +618,6 @@ async fn phase(
 /// in as many pairs as the base.
 fn even_pairs(pairs: u32) -> u32 {
     pairs.max(2).saturating_add(1) & !1
-}
-
-/// The metrics of every phase of `arm` that did not stall, and of each
-/// pair, `None` for an arm whose phase stalled.
-type Measured = (
-    Vec<BTreeMap<Metric, f64>>,
-    Vec<Option<BTreeMap<Metric, f64>>>,
-);
-
-fn measured(pairs: &[&Pair], arm: Arm) -> Result<Measured, ReportError> {
-    let mut phases = Vec::new();
-    let mut by_pair = Vec::new();
-    for pair in pairs {
-        let phase = pair.of(arm);
-        if phase.stalled() {
-            by_pair.push(None);
-        } else {
-            let metrics = metric::of(phase)?;
-            phases.push(metrics.clone());
-            by_pair.push(Some(metrics));
-        }
-    }
-    Ok((phases, by_pair))
-}
-
-/// Judges `report`: the head's idle limits, the requests the head answered
-/// other than expected, and every load metric of the head over the base.
-///
-/// # Errors
-///
-/// [`ReportError::Histogram`] when a histogram of the report does not
-/// decode.
-pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
-    let Findings {
-        mut checks,
-        mut problems,
-        mut warnings,
-    } = Findings::idle(&report.idle);
-    let judged = judged_pairs(report, &mut problems, &mut warnings)?;
-    saturation(report, &mut checks, &mut problems);
-    let (base_phases, base_pairs) = measured(&judged, Arm::Base)?;
-    let (head_phases, head_pairs) = measured(&judged, Arm::Head)?;
-    let (base, base_noise) = across(&base_phases);
-    let (head, head_noise) = across(&head_phases);
-    for (metric, measured) in &head {
-        let Some(reference) = base.get(metric).copied() else {
-            warnings.push(format!(
-                "{metric} was not measured on the base, so it is not judged"
-            ));
-            continue;
-        };
-        let noise = |floors: &BTreeMap<Metric, f64>| floors.get(metric).copied().unwrap_or(1.0);
-        let floor = noise(&base_noise).max(noise(&head_noise));
-        let tolerance = report.tolerance.of(metric.kind());
-        let limit = Limit::new(metric.kind(), tolerance, floor);
-        let (mut runs, mut breached) = (0_u32, 0_u32);
-        for (b, h) in base_pairs.iter().zip(&head_pairs) {
-            let at = |phase: &Option<BTreeMap<Metric, f64>>| phase.as_ref()?.get(metric).copied();
-            if let (Some(b), Some(h)) = (at(b), at(h)) {
-                runs = runs.saturating_add(1);
-                breached = breached.saturating_add(u32::from(limit.breached(b, h)));
-            }
-        }
-        let passed = !(limit.breached(reference, *measured) && breached.saturating_mul(2) > runs);
-        checks.push(Check {
-            name: metric.to_string(),
-            measured: *measured,
-            reference,
-            threshold: limit.threshold(reference),
-            rule: format!(
-                "{}; breached in {breached} of {runs} pairs",
-                limit.rule("the base")
-            ),
-            passed,
-            runs,
-            breached,
-            ratio: (reference > 0.0).then(|| measured / reference),
-            tolerance: Some(tolerance),
-            floor: Some(floor),
-        });
-    }
-    for metric in base.keys().filter(|metric| !head.contains_key(*metric)) {
-        warnings.push(format!(
-            "{metric} was measured on the base only, so it is not judged"
-        ));
-    }
-    let failures = failures_of(report, Arm::Head);
-    for (group, kinds) in failures_of(report, Arm::Base) {
-        for (kind, count) in kinds {
-            warnings.push(format!(
-                "the base answered {count} {group} request(s) other than expected ({kind})"
-            ));
-        }
-    }
-    Ok(Findings {
-        checks,
-        problems,
-        warnings,
-    }
-    .verdict(failures))
-}
-
-/// Why `pair` cannot be judged, each problem with the arm whose phase it
-/// is, or none for the comparison of the two: a generator that fell behind,
-/// a runner that stalled, a comparison that moved within the window.
-///
-/// # Errors
-///
-/// [`ReportError::Histogram`] when a histogram of the pair does not decode.
-fn pair_problems(pair: &Pair) -> Result<Vec<(Option<Arm>, String)>, ReportError> {
-    let mut found = Vec::new();
-    for arm in [pair.first, pair.first.other()] {
-        let phase = pair.of(arm);
-        found.extend(lag_problem(phase).map(|problem| (Some(arm), problem)));
-        if phase.stalled() {
-            found.push((
-                Some(arm),
-                format!(
-                    "the runner stalled: every route's p99 is over {} times its p50 at once, so \
-                     the phase is not judged; re-run the job on a fresh runner",
-                    phase.stall_ratio.unwrap_or(0.0)
-                ),
-            ));
-        }
-    }
-    // NOTE: no specification governs this: our own design (#357); a drift of the host reaches both arms at once and cancels in the head over the base.
-    let steadiness = pair.head.steadiness()?.over(&pair.base.steadiness()?);
-    found.extend(
-        unsteady(
-            &steadiness,
-            "the comparison is not steady: the head's second half over its first, over the \
-             base's, on p50 and p95,",
-        )
-        .map(|problem| (None, problem)),
-    );
-    Ok(found)
-}
-
-/// The pairs the metrics are judged on. When the run holds the pairs it
-/// wanted that can be judged, half led by each arm, those are judged and
-/// each other pair is left out with a warning; otherwise every pair is
-/// judged and each problem makes the run one that cannot be judged.
-fn judged_pairs<'a>(
-    report: &'a AbReport,
-    problems: &mut Vec<String>,
-    warnings: &mut Vec<String>,
-) -> Result<Vec<&'a Pair>, ReportError> {
-    let mut found = Vec::new();
-    let mut kept = BTreeMap::from([(Arm::Base, 0_u32), (Arm::Head, 0_u32)]);
-    for (index, pair) in report.pairs.iter().enumerate() {
-        let problems = pair_problems(pair)?;
-        if problems.is_empty()
-            && let Some(count) = kept.get_mut(&pair.first)
-        {
-            *count = count.saturating_add(1);
-        }
-        found.push((index, pair, problems));
-    }
-    let half = report.wanted.div_euclid(2);
-    let replaced = report.wanted > 0 && kept.values().all(|count| *count >= half);
-    let mut judged = Vec::new();
-    for (index, pair, found) in found {
-        let number = index.saturating_add(1);
-        let lines = found.into_iter().map(|(arm, problem)| match arm {
-            Some(arm) => format!("the {arm}'s phase of pair {number}: {problem}"),
-            None => format!("pair {number}: {problem}"),
-        });
-        if !replaced {
-            problems.extend(lines);
-            judged.push(pair);
-        } else if lines.len() == 0 {
-            judged.push(pair);
-        } else {
-            warnings.extend(lines.map(|line| {
-                format!("{line}; the pair is left out and a later pair led by the {} judged in its place", pair.first)
-            }));
-        }
-    }
-    Ok(judged)
-}
-
-/// The arms' saturation over every pair: a head that fell behind its
-/// schedule where the base kept it fails, and a base that fell behind
-/// cannot be compared with.
-fn saturation(report: &AbReport, checks: &mut Vec<Check>, problems: &mut Vec<String>) {
-    let mut saturated = BTreeMap::from([(Arm::Base, 0_u32), (Arm::Head, 0_u32)]);
-    for pair in &report.pairs {
-        for arm in [Arm::Base, Arm::Head] {
-            if pair.of(arm).saturated
-                && let Some(count) = saturated.get_mut(&arm)
-            {
-                *count = count.saturating_add(1);
-            }
-        }
-    }
-    let count = |arm| saturated.get(&arm).copied().unwrap_or(0);
-    let pairs = u32::try_from(report.pairs.len()).unwrap_or(u32::MAX);
-    if count(Arm::Base) > 0 {
-        problems.push(format!(
-            "the base fell behind the schedule in {} of {pairs} phases: the rate is too high \
-             for this runner",
-            count(Arm::Base)
-        ));
-    } else if count(Arm::Head) > 0 {
-        checks.push(Check {
-            name: "load.saturation".to_owned(),
-            measured: f64::from(count(Arm::Head)),
-            reference: 0.0,
-            threshold: 0.0,
-            rule: "an arrival waited past the saturation limit on the head and never on the base"
-                .to_owned(),
-            passed: false,
-            runs: pairs,
-            breached: count(Arm::Head),
-            ratio: None,
-            tolerance: None,
-            floor: None,
-        });
-    }
-}
-
-/// The requests `arm` answered other than expected over all its phases, by
-/// group and kind.
-fn failures_of(report: &AbReport, arm: Arm) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let mut failures = BTreeMap::new();
-    for pair in &report.pairs {
-        add_failures(&mut failures, &pair.of(arm).failures);
-    }
-    failures
 }
 
 #[cfg(test)]

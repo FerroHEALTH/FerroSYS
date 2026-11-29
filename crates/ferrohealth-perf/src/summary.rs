@@ -117,15 +117,20 @@ pub fn ab_markdown_with_values(report: &AbReport, verdict: &Verdict, values: &Ar
         .iter()
         .map(|pair| format!("the {} leads", pair.first))
         .collect();
+    let instances = |targets: &[crate::report::TargetInfo]| {
+        targets
+            .iter()
+            .map(|t| format!("{} against `{}`", t.process, t.base_url))
+            .collect::<Vec<_>>()
+            .join(" and ")
+    };
     line(
         &mut out,
         &format!(
-            "The head, {} against `{}`, judged against the base, {} against `{}`, over {} \
-             pairs of load phases, the two of a pair run at once ({}), measured on {} {} from {} to {}.",
-            report.head.process,
-            report.head.base_url,
-            report.base.process,
-            report.base.base_url,
+            "The head, {}, judged against the base, {}, over {} pairs of load phases, the two \
+             of a pair run at once ({}), measured on {} {} from {} to {}.",
+            instances(&report.head),
+            instances(&report.base),
             report.pairs.len(),
             order.join("; "),
             report.host.os,
@@ -135,16 +140,42 @@ pub fn ab_markdown_with_values(report: &AbReport, verdict: &Verdict, values: &Ar
         ),
     );
     line(&mut out, "");
-    for arm in [Arm::Base, Arm::Head] {
-        let filled: Vec<String> = values
-            .of(arm)
+    if report.base.len() > 1 || report.head.len() > 1 {
+        let taken: Vec<String> = report
+            .pairs
             .iter()
-            .map(|(name, value)| format!("`{name}` = `{value}`"))
+            .map(|pair| {
+                format!(
+                    "base {} and head {}",
+                    pair.base_instance.saturating_add(1),
+                    pair.head_instance.saturating_add(1)
+                )
+            })
             .collect();
-        if !filled.is_empty() {
+        line(
+            &mut out,
+            &format!("The pairs took the instances {}.", taken.join("; ")),
+        );
+        line(&mut out, "");
+    }
+    for arm in [Arm::Base, Arm::Head] {
+        let given = values.of(arm);
+        for (index, instance) in given.iter().enumerate() {
+            let filled: Vec<String> = instance
+                .iter()
+                .map(|(name, value)| format!("`{name}` = `{value}`"))
+                .collect();
+            if filled.is_empty() {
+                continue;
+            }
+            let whose = if given.len() > 1 {
+                format!("The {arm}'s instance {}", index.saturating_add(1))
+            } else {
+                format!("The {arm}'s")
+            };
             line(
                 &mut out,
-                &format!("The {arm}'s plan values: {}.", filled.join(", ")),
+                &format!("{whose} plan values: {}.", filled.join(", ")),
             );
             line(&mut out, "");
         }

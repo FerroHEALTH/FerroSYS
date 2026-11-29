@@ -364,18 +364,18 @@ ferrohealth-perf ab --plan perf/plan.toml \
 | Flag | Default | Meaning |
 |---|---|---|
 | `--plan` | `perf/plan.toml` | the head's plan: limits, load, tolerances and request set |
-| `--base-url`, `--head-url` | required | each server's base URL |
-| `--base-pid`, `--base-cgroup`, `--base-container` | one is required | the base server's process, cgroup or container |
-| `--head-pid`, `--head-cgroup`, `--head-container` | one is required | the head server's |
-| `--base-database-url` | `FERROHEALTH_PERF_BASE_DATABASE_URL` | the base's database |
-| `--head-database-url` | `FERROHEALTH_PERF_HEAD_DATABASE_URL` | the head's database, also held to the idle limit |
-| `--base-mllp-address`, `--head-mllp-address` | the plan's `[mllp] address` | each server's MLLP listener |
+| `--base-url`, `--head-url` | required | each instance's base URL, repeated per instance ([Instances](#instances)) |
+| `--base-pid`, `--base-cgroup`, `--base-container` | one is required | each base instance's process, cgroup or container, one kind, in the order of `--base-url` |
+| `--head-pid`, `--head-cgroup`, `--head-container` | one is required | each head instance's |
+| `--base-database-url` | `FERROHEALTH_PERF_BASE_DATABASE_URL` | each base instance's database: none, or one per instance |
+| `--head-database-url` | `FERROHEALTH_PERF_HEAD_DATABASE_URL` | each head instance's database; the first is also held to the idle limit |
+| `--base-mllp-address`, `--head-mllp-address` | the plan's `[mllp] address` | each instance's MLLP listener: none, or one per instance |
 | `--pairs` | `4` | the pairs of load phases, an even count of at least 2 |
-| `--base-var`, `--head-var` | none | a plan value of that arm, `NAME=VALUE`, repeated per name |
+| `--base-var`, `--head-var` | none | a plan value of that arm, `NAME=VALUE` for every instance or `N:NAME=VALUE` for instance `N`, repeated per name |
 | `--cgroup-root`, `--out-dir`, `--summary` | as for `run` | |
 
-1. **Idle.** The head's idle phase is held to the plan's absolute limits,
-   as in `run`. The base is not judged at rest.
+1. **Idle.** The head's idle phase, on its first instance, is held to the
+   plan's absolute limits, as in `run`. The base is not judged at rest.
 2. **Load, side by side.** Each pair runs one load phase against each
    server, each after its own warm-up, and the two phases run at once:
    each arm at the plan's rate, the arrivals of one arm half an interval
@@ -387,13 +387,16 @@ ferrohealth-perf ab --plan perf/plan.toml \
    base leads in the first pair, the head in the second, and so on, with
    an even count of pairs, and the report records the arm that leads
    each pair as its `first`.
-3. **Judgement.** Each load metric is the median of the arm's phases. Its
-   noise floor is the worse of the two arms' spread, how far an arm's
-   worst phase strayed from its median. A metric breaches when the head's
-   median is worse than the base's by more than the larger of the plan's
-   `[tolerance]` and that floor, and it fails only when the head also
-   breaches against the base in most of the pairs, so a stall in one phase
-   clears and a regression, which repeats, fails.
+3. **Judgement.** Each load metric is judged on the median over the pairs
+   of the head's value over the base's in that pair; the summary also
+   shows each arm's median over its phases. Its noise floor is the widest
+   of the two arms' spread, how far an arm's worst phase strayed from its
+   median, and the spread of the pair ratios, how far the worst pair's
+   ratio strayed from their median. A metric breaches when that median
+   ratio is worse than the larger of the plan's `[tolerance]` and that
+   floor, and it fails only when the head also breaches against the base
+   in most of the pairs, so a stall in one phase clears and a regression,
+   which repeats, fails.
 4. **What cannot be judged.** A pair cannot be judged when a phase of it
    stalled or its generator lagged past the bound, or when the comparison
    moved within the window: in some group, the head's second half over its
@@ -411,6 +414,44 @@ ferrohealth-perf ab --plan perf/plan.toml \
    Requests the head answered other than expected fail the run; those the
    base answered other than expected (a route the change adds, say) are
    noted, and a metric only one arm measured is noted and not judged.
+
+### Instances
+
+Two instances of one build on one runner can differ for a whole run. In
+FerroEHR's gate on GitHub's 4-vCPU runners, with base and head built from
+one commit, one instance answered some groups 20 to 30 % slower than the
+other in all ten pairs while each instance's phases agreed within a few
+per cent, and the slower one was the base in one run and the head in
+another. The spread of one arm's phases never shows such an offset, so on
+one instance per arm it reads as a change of the code and fails it.
+
+Give each arm two instances or more, each a server with everything only
+it uses, such as its own database, and the pairs take them in turn: two
+pairs in a row on an arm's first instance, one led by each arm, then two
+on its second, and so on. An offset of one instance then reaches some of
+the pairs and not the others, so each arm's spread and the spread of the
+pair ratios carry it into the noise floor, and a breach in half of the
+pairs is no majority. A regression of the code reaches every instance of
+the head, so every pair, and still fails.
+
+```sh
+ferrohealth-perf ab --plan perf/plan.toml --pairs 4 \
+  --base-url http://127.0.0.1:8081 --base-pid "$BASE_PID_1" \
+  --base-url http://127.0.0.1:8083 --base-pid "$BASE_PID_2" \
+  --base-var "1:READ_ID=$BASE_READ_ID_1" --base-var "2:READ_ID=$BASE_READ_ID_2" \
+  --head-url http://127.0.0.1:8080 --head-pid "$HEAD_PID_1" \
+  --head-url http://127.0.0.1:8082 --head-pid "$HEAD_PID_2" \
+  --head-var "1:READ_ID=$HEAD_READ_ID_1" --head-var "2:READ_ID=$HEAD_READ_ID_2"
+```
+
+Every per-instance flag of an arm names as many instances as its
+`--base-url` or `--head-url` does, in the same order, or none where none is
+needed; another count refuses the run with exit 2 before any phase. The
+report lists each arm's instances under `base` and `head`, and each pair
+records the instances it took as `base_instance` and `head_instance`, from
+0. An arm on one instance still runs, and the verdict notes that the
+spread between instances is not in its floor. No specification governs
+this: our own design (#489).
 
 ### The generator's lag
 
@@ -467,13 +508,15 @@ ferrohealth-perf ab --plan perf/plan.toml ... \
 ```
 
 A name is an upper-case letter followed by upper-case letters, digits and
-`_`. The tool fills each arm's copy of the plan in request paths, header
+`_`. A value given as `N:NAME=VALUE` fills instance `N` of the arm alone,
+from 1, and one given as `NAME=VALUE` fills every instance; a name given
+both ways is refused. The tool fills each instance's copy of the plan in request paths, header
 values and bodies, and in the HL7 v2 message files, inserting each value
-as written. Every placeholder needs a value for both arms and every value
-a placeholder, so a missing or misspelt name refuses the run with exit 2
-before any phase, naming the placeholder and the arm. The report records
-both arms' values under `values` and the summary names them, so pass ids,
-never a secret.
+as written. Every placeholder needs a value for every instance and every
+value a placeholder, so a missing or misspelt name refuses the run with
+exit 2 before any phase, naming the placeholder, the arm and the instance.
+The report records each instance's values under `values` and the summary
+names them, so pass ids, never a secret.
 
 The JSON report, `report-<UTC time>.json` and `latest.json`, holds the
 head's idle phase, every pair with its order, the tolerances and the

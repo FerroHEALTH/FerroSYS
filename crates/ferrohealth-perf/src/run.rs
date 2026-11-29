@@ -115,6 +115,9 @@ pub enum RunError {
     /// A sampling task failed.
     #[error("a sampling task failed")]
     Task(#[source] tokio::task::JoinError),
+    /// An arm of an A/B run was given no instance.
+    #[error("an arm of the A/B run has no instance")]
+    NoInstance,
     /// The transaction count fell, so the statistics were reset mid-run.
     #[error(
         "pg_stat_database fell from {before} to {after} transactions: its statistics were reset"
