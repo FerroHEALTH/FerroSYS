@@ -1,22 +1,29 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+use super::judge::judge;
 use super::*;
+use crate::compare::Check;
 use crate::compare::Outcome;
 use crate::report::fixture;
 
 /// An A/B report whose pair `i` measured the base at `base[i]` ms and the
-/// head at `head[i]` ms, in alternating order.
+/// head at `head[i]` ms, in alternating order, each arm on two instances.
 fn ab(base: &[u64], head: &[u64]) -> AbReport {
     let run = fixture::report();
     let pairs = base
         .iter()
         .zip(head)
-        .zip(0..)
-        .map(|((b, h), index)| Pair {
-            first: Arm::first_of(index),
-            base: fixture::load(*b, 250),
-            head: fixture::load(*h, 250),
+        .zip(0_u32..)
+        .map(|((b, h), index)| {
+            let instance = index.div_euclid(2) % 2;
+            Pair {
+                first: Arm::first_of(index),
+                base_instance: instance,
+                head_instance: instance,
+                base: fixture::load(*b, 250),
+                head: fixture::load(*h, 250),
+            }
         })
         .collect();
     AbReport {
@@ -27,13 +34,29 @@ fn ab(base: &[u64], head: &[u64]) -> AbReport {
         host: run.host,
         plan: run.plan,
         tolerance: Tolerances::default(),
-        base: TargetInfo {
-            process: "process 2".to_owned(),
-            base_url: "http://127.0.0.1:8081".to_owned(),
-            database: Some("base".to_owned()),
-            mllp: None,
-        },
-        head: run.target,
+        base: vec![
+            TargetInfo {
+                process: "process 2".to_owned(),
+                base_url: "http://127.0.0.1:8081".to_owned(),
+                database: Some("base".to_owned()),
+                mllp: None,
+            },
+            TargetInfo {
+                process: "process 4".to_owned(),
+                base_url: "http://127.0.0.1:8083".to_owned(),
+                database: Some("base-2".to_owned()),
+                mllp: None,
+            },
+        ],
+        head: vec![
+            run.target,
+            TargetInfo {
+                process: "process 3".to_owned(),
+                base_url: "http://127.0.0.1:8082".to_owned(),
+                database: Some("head-2".to_owned()),
+                mllp: None,
+            },
+        ],
         idle: run.idle,
         pairs,
         wanted: 0,
@@ -375,6 +398,93 @@ fn a_report_round_trips_through_its_file() {
     newer["schema"] = serde_json::Value::from(9);
     std::fs::write(&path, newer.to_string()).unwrap();
     assert!(matches!(AbReport::read(&path), Err(ReportError::Schema(9))));
+}
+
+// NOTE: no specification governs this: our own design; one instance of a build can sit 30 %
+// slower than another for a whole run, which alternating instances keeps out of the verdict.
+#[test]
+fn an_offset_on_one_head_instance_does_not_breach() {
+    let report = ab(&[10, 10, 10, 10], &[10, 10, 13, 13]);
+    assert_eq!(
+        vec![(0, 0), (0, 0), (1, 1), (1, 1)],
+        report
+            .pairs
+            .iter()
+            .map(|p| (p.base_instance, p.head_instance))
+            .collect::<Vec<_>>()
+    );
+    let verdict = judge(&report).unwrap();
+    let p50 = check(&verdict, "read.p50_ms");
+    assert!((p50.ratio.unwrap() - 1.15).abs() < 0.01, "{p50:?}");
+    assert!(p50.floor.unwrap() > 1.12, "{p50:?}");
+    assert!(p50.passed, "{p50:?}");
+    assert_eq!(Outcome::Pass, verdict.outcome, "{verdict:?}");
+    let verdict = judge(&ab(&[10, 10, 13, 13], &[10, 10, 10, 10])).unwrap();
+    assert_eq!(Outcome::Pass, verdict.outcome, "{verdict:?}");
+}
+
+#[test]
+fn a_regression_on_every_head_instance_breaches_beside_an_instance_offset() {
+    let verdict = judge(&ab(&[10, 10, 10, 10], &[14, 14, 18, 18])).unwrap();
+    let p50 = check(&verdict, "read.p50_ms");
+    assert!((p50.ratio.unwrap() - 1.6).abs() < 0.01, "{p50:?}");
+    assert!(!p50.passed, "{p50:?}");
+    assert_eq!((4, 4), (p50.runs, p50.breached));
+    assert_eq!(Outcome::Fail, verdict.outcome, "{verdict:?}");
+}
+
+#[test]
+fn the_median_of_the_pair_ratios_is_judged() {
+    // The host slows both arms in the last two pairs; each pair holds the
+    // head 20 % over the base, and the ratio of the medians would say 1.13.
+    let verdict = judge(&ab(&[10, 10, 30, 30], &[12, 12, 36, 36])).unwrap();
+    let p50 = check(&verdict, "read.p50_ms");
+    assert!((p50.ratio.unwrap() - 1.2).abs() < 0.01, "{p50:?}");
+    assert_eq!(Outcome::Pass, verdict.outcome, "{verdict:?}");
+}
+
+#[test]
+fn an_arm_on_one_instance_is_a_note() {
+    let mut report = ab(&[10, 10], &[10, 10]);
+    report.base.truncate(1);
+    let verdict = judge(&report).unwrap();
+    assert_eq!(
+        vec![
+            "the base ran on one instance, so a difference between two instances of one build \
+             is not in the noise floor: give it two or more"
+                .to_owned()
+        ],
+        verdict.warnings
+    );
+}
+
+#[test]
+fn a_report_of_schema_1_reads_as_one_instance_per_arm() {
+    let report = ab(&[10, 10], &[10, 10]);
+    let mut old = serde_json::to_value(&report).unwrap();
+    old["schema"] = serde_json::Value::from(1);
+    old["base"] = old["base"][0].clone();
+    old["head"] = old["head"][0].clone();
+    for pair in old["pairs"].as_array_mut().unwrap() {
+        let pair = pair.as_object_mut().unwrap();
+        pair.remove("base_instance");
+        pair.remove("head_instance");
+    }
+    old["values"] = serde_json::json!({"base": {"ITEM_ID": "b-1"}, "head": {"ITEM_ID": "h-1"}});
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.json");
+    std::fs::write(&path, old.to_string()).unwrap();
+    let read = AbReport::read(&path).unwrap();
+    assert_eq!((1, 1, 1), (read.schema, read.base.len(), read.head.len()));
+    assert_eq!(report.base[0], read.base[0]);
+    assert!(
+        read.pairs
+            .iter()
+            .all(|p| p.base_instance == 0 && p.head_instance == 0)
+    );
+    let values = recorded_values(&path).unwrap();
+    assert_eq!(Some("b-1"), values.base[0].get("ITEM_ID"));
+    assert_eq!(Some("h-1"), values.head[0].get("ITEM_ID"));
 }
 
 #[test]

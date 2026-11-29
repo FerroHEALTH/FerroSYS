@@ -281,8 +281,8 @@ async fn each_arm_reads_the_id_its_own_values_name() {
             .all(|pair| pair.head.failures.is_empty() && pair.base.failures.is_empty())
     );
     let values = ferrohealth_perf::ab::recorded_values(&latest).unwrap();
-    assert_eq!(Some("b-1"), values.base.get("ITEM_ID"));
-    assert_eq!(Some("h-1"), values.head.get("ITEM_ID"));
+    assert_eq!(Some("b-1"), values.base[0].get("ITEM_ID"));
+    assert_eq!(Some("h-1"), values.head[0].get("ITEM_ID"));
 
     let again = perf(
         &["compare", "--report", latest.to_str().unwrap()],
@@ -290,6 +290,121 @@ async fn each_arm_reads_the_id_its_own_values_name() {
     );
     assert_eq!(Some(code), again.status.code(), "{}", text(&again.stderr));
     assert!(text(&again.stdout).contains("The head's plan values: `ITEM_ID` = `h-1`."));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pairs_take_each_arm_s_instances_in_turn_with_their_own_values() {
+    let servers = [
+        any_server().await,
+        any_server().await,
+        any_server().await,
+        any_server().await,
+    ];
+    let processes: Vec<Planted> = (0..4).map(|_| Planted::start("quiet", None)).collect();
+    let pids: Vec<String> = processes.iter().map(|p| p.pid().to_string()).collect();
+    let uris: Vec<String> = servers.iter().map(MockServer::uri).collect();
+    let dir = tempfile::tempdir().unwrap();
+    let plan = dir.path().join("plan.toml");
+    std::fs::write(
+        &plan,
+        support::plan(&support::request("item", "/item/@ITEM_ID@", 200)),
+    )
+    .unwrap();
+    let reports = dir.path().join("reports");
+    let output = perf(
+        &[
+            "ab",
+            "--plan",
+            plan.to_str().unwrap(),
+            "--base-url",
+            &uris[0],
+            "--base-pid",
+            &pids[0],
+            "--base-url",
+            &uris[1],
+            "--base-pid",
+            &pids[1],
+            "--base-var",
+            "1:ITEM_ID=b-1",
+            "--base-var",
+            "2:ITEM_ID=b-2",
+            "--head-url",
+            &uris[2],
+            "--head-pid",
+            &pids[2],
+            "--head-url",
+            &uris[3],
+            "--head-pid",
+            &pids[3],
+            "--head-var",
+            "1:ITEM_ID=h-1",
+            "--head-var",
+            "2:ITEM_ID=h-2",
+            "--pairs",
+            "4",
+            "--out-dir",
+            reports.to_str().unwrap(),
+        ],
+        &dir.path().join("step.md"),
+    );
+    judged(&output);
+    for (server, wanted) in servers
+        .iter()
+        .zip(["/item/b-1", "/item/b-2", "/item/h-1", "/item/h-2"])
+    {
+        let sent = paths(server).await;
+        assert!(
+            !sent.is_empty() && sent.iter().all(|path| path == wanted),
+            "{wanted}: {sent:?}"
+        );
+    }
+    let report = AbReport::read(&reports.join("latest.json")).unwrap();
+    assert_eq!((2, 2), (report.base.len(), report.head.len()));
+    assert_eq!(
+        vec![(0, 0), (0, 0), (1, 1), (1, 1)],
+        report
+            .pairs
+            .iter()
+            .take(4)
+            .map(|p| (p.base_instance, p.head_instance))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        text(&output.stdout).contains("The head's instance 2 plan values: `ITEM_ID` = `h-2`."),
+        "{}",
+        text(&output.stdout)
+    );
+}
+
+#[test]
+fn an_arm_whose_flags_name_other_counts_of_instances_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = dir.path().join("plan.toml");
+    std::fs::write(&plan, support::plan(&support::request("ok", "/ok", 200))).unwrap();
+    let refused = perf(
+        &[
+            "ab",
+            "--plan",
+            plan.to_str().unwrap(),
+            "--base-url",
+            "http://127.0.0.1:9",
+            "--base-url",
+            "http://127.0.0.1:10",
+            "--base-pid",
+            "1",
+            "--head-url",
+            "http://127.0.0.1:9",
+            "--head-pid",
+            "1",
+        ],
+        &dir.path().join("s.md"),
+    );
+    assert_eq!(Some(2), refused.status.code());
+    assert!(
+        text(&refused.stderr).contains("--base-url names 2 instance(s) but --base-pid 1"),
+        "{}",
+        text(&refused.stderr)
+    );
 }
 
 #[test]

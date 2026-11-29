@@ -10,6 +10,29 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.22.0]
+
+### Fixed
+
+- Breaking: each arm of an A/B run can run on two instances or more,
+  which the pairs take in turn, two pairs in a row per instance. Two
+  instances of one build on one runner can differ by 20 to 30 % on some
+  groups for a whole run, which the spread of one arm's phases never
+  showed, so identical builds breached. Each load metric is now judged on
+  the median over the pairs of the head's value over the base's, and its
+  noise floor is the widest of the two arms' spread and the spread of
+  those pair ratios, so the spread between instances is in it. An arm on
+  one instance still runs, and the verdict notes that the floor lacks
+  that spread (#489).
+- Breaking: `--base-url`, `--head-url` and every per-instance flag take
+  one value per instance, and a plan value given as `N:NAME=VALUE` fills
+  instance `N` alone. `AbOptions` takes `Instances<Server>` per arm
+  (`ab::instances`), `AbReport` lists each arm's instances, `Pair`
+  records `base_instance` and `head_instance`, `ArmValues` holds the
+  values of each instance, `ab::judge` moves to `ab::judge::judge`, and
+  the A/B report's schema is 2; a report of schema 1 still reads, as one
+  instance per arm (#489).
+
 ## [0.21.0] - 2026-11-29
 
 ### Fixed

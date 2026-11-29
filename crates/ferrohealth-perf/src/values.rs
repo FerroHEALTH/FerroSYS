@@ -66,6 +66,16 @@ pub enum ValuesError {
     /// The filled plan is refused.
     #[error("the filled plan is refused")]
     Plan(#[source] PlanError),
+    /// A value names an instance the arm does not have.
+    #[error("{pair:?} names instance {index}, but the arm has {count}, numbered from 1")]
+    Instance {
+        /// The value as given.
+        pair: String,
+        /// The instance it names.
+        index: usize,
+        /// The instances of the arm.
+        count: usize,
+    },
 }
 
 impl Values {
@@ -88,6 +98,52 @@ impl Values {
             }
         }
         Ok(Self { values })
+    }
+
+    /// The values of each of `count` instances of an arm, from pairs that
+    /// are `NAME=VALUE` for every instance or `N:NAME=VALUE` for instance
+    /// `N` alone, numbered from 1.
+    ///
+    /// # Errors
+    ///
+    /// [`ValuesError::Instance`] for an instance the arm does not have, and
+    /// every error of [`Values::parse`], a name given both for every
+    /// instance and for one being [`ValuesError::Repeated`].
+    pub fn per_instance<S: AsRef<str>>(
+        pairs: &[S],
+        count: usize,
+    ) -> Result<Vec<Self>, ValuesError> {
+        let mut shared = Vec::new();
+        let mut own: Vec<Vec<&str>> = vec![Vec::new(); count];
+        for pair in pairs {
+            let pair = pair.as_ref();
+            let scoped = pair.split_once(':').filter(|(index, _)| {
+                !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit())
+            });
+            match scoped {
+                Some((index, rest)) => {
+                    // NOTE: no specification governs this: our own design; digits past usize name no instance, refused below as instance 0.
+                    let index: usize = index.parse().unwrap_or(0);
+                    let slot = index
+                        .checked_sub(1)
+                        .and_then(|at| own.get_mut(at))
+                        .ok_or_else(|| ValuesError::Instance {
+                            pair: pair.to_owned(),
+                            index,
+                            count,
+                        })?;
+                    slot.push(rest);
+                }
+                None => shared.push(pair),
+            }
+        }
+        own.into_iter()
+            .map(|mine| {
+                let mut all = shared.clone();
+                all.extend(mine);
+                Self::parse(&all)
+            })
+            .collect()
     }
 
     /// Whether no value is given.
@@ -231,6 +287,43 @@ fn next_placeholder(text: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_instance_takes_the_shared_values_and_its_own() {
+        let values = Values::per_instance(&["TOKEN=t", "1:READ_ID=a", "2:READ_ID=b"], 2).unwrap();
+        assert_eq!(2, values.len());
+        assert_eq!(
+            vec![
+                vec![("READ_ID", "a"), ("TOKEN", "t")],
+                vec![("READ_ID", "b"), ("TOKEN", "t")]
+            ],
+            values
+                .iter()
+                .map(|v| v.iter().collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn an_instance_the_arm_lacks_or_a_name_given_twice_is_refused() {
+        assert!(matches!(
+            Values::per_instance(&["3:READ_ID=c"], 2),
+            Err(ValuesError::Instance {
+                index: 3,
+                count: 2,
+                ..
+            })
+        ));
+        assert!(matches!(
+            Values::per_instance(&["0:READ_ID=c"], 2),
+            Err(ValuesError::Instance { index: 0, .. })
+        ));
+        assert!(matches!(
+            Values::per_instance(&["READ_ID=a", "1:READ_ID=b"], 2),
+            Err(ValuesError::Repeated(name)) if name == "READ_ID"
+        ));
+        assert_eq!(1, Values::per_instance(&["READ_ID=a"], 1).unwrap().len());
+    }
 
     const PLAN: &str = "[[requests]]\ngroup = \"read\"\nmethod = \"GET\"\n\
                         path = \"/fhir/Condition/@READ_ID@\"\nstatus = 200\n\
