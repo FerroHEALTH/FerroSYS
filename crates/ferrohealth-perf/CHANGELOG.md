@@ -10,7 +10,7 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
-## [0.22.0]
+## [0.22.0] - 2026-11-29
 
 ### Fixed
 
@@ -487,7 +487,8 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   `$GITHUB_STEP_SUMMARY`, and the host fingerprint with a warning when it
   differs from the baseline's (#249).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.21.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.22.0...HEAD
+[0.22.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.21.0...ferrohealth-perf-v0.22.0
 [0.21.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.20.0...ferrohealth-perf-v0.21.0
 [0.20.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.19.0...ferrohealth-perf-v0.20.0
 [0.19.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.18.0...ferrohealth-perf-v0.19.0
