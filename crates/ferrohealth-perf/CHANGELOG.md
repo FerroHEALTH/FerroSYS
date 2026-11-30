@@ -10,6 +10,15 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.23.0]
+
+### Changed
+
+- Breaking: the gate builds on `ferrohealth-smart` 0.39 and jiff 1.0, so a
+  workspace that links the gate's library resolves one jiff. The CLI, its
+  flags and its report are unchanged; a consumer of the library moves to
+  `ferrohealth-smart` 0.39 with it (#500).
+
 ## [0.22.0] - 2026-11-29
 
 ### Fixed
