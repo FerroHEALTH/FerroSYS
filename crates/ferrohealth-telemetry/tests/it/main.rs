@@ -3,4 +3,5 @@
 
 //! Integration tests over the public API of ferrohealth-telemetry.
 
+mod console_drain;
 mod log_bridge;
