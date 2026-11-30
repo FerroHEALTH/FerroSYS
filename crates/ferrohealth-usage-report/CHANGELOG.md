@@ -10,7 +10,7 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
 
 ## [Unreleased]
 
-## [0.7.0]
+## [0.7.0] - 2026-11-30
 
 ### Changed
 
@@ -152,7 +152,8 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
   reports, a refusal logged with the collector's status, and a daily report
   that does not arrive keeping its counts for the next try (#18).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.6.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.7.0...HEAD
+[0.7.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.6.0...ferrohealth-usage-report-v0.7.0
 [0.6.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.5.0...ferrohealth-usage-report-v0.6.0
 [0.5.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.4.1...ferrohealth-usage-report-v0.5.0
 [0.4.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.4.0...ferrohealth-usage-report-v0.4.1
