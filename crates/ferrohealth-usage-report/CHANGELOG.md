@@ -10,6 +10,14 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Changed
+
+- Breaking: the crate builds on jiff 1.0, so `START_INTERVAL` and the
+  instant `State::claim_start` takes are jiff 1.0 types. A consumer moves
+  to jiff 1.0 with it.
+
 ## [0.6.0] - 2026-11-28
 
 ### Changed
