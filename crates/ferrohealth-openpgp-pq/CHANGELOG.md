@@ -10,6 +10,15 @@ released by the tag `ferrohealth-openpgp-pq-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Security
+
+- RUSTSEC-2026-0620, the scalar multiplication bug in the AVX-512 backend
+  of `curve25519-dalek`, is accepted for the 4.1.3 that rPGP 0.21 carries,
+  with an OpenVEX statement (`security/vex/rust-advisories.openvex.json`):
+  4.1.3 compiles that backend only on a nightly compiler, the crate builds
+  on stable, and it runs no `curve25519-dalek` arithmetic. The fixed 5.1.0
+  is out of reach until rPGP moves to it.
+
 ## [0.1.0] - 2026-11-25
 
 ### Added
