@@ -10,6 +10,18 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `Telemetry::install` hands each console line to one writer thread over a
+  bounded channel, so the thread that emits an event never waits on the
+  stdout lock or its write. A full channel holds the emitter back until
+  there is room, so no line is dropped, audit lines included.
+  `Telemetry::shutdown` writes every line queued before it, and a later line
+  is written by the thread that emits it. A server that writes a request
+  line and an audit line per request no longer serializes its workers on
+  stdout at high rates. `InitError::Console` reports a writer thread the
+  system cannot start (#503).
+
 ## [0.6.0] - 2026-11-28
 
 ### Changed

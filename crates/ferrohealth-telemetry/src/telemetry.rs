@@ -15,7 +15,7 @@
 use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, IsTerminal as _};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use opentelemetry::KeyValue;
 use opentelemetry::metrics::{Meter, MeterProvider as _};
@@ -32,6 +32,7 @@ use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::{Layer, reload};
 
 use crate::console::{self, BoxedLayer};
+use crate::queue::{Queue, QueueWriter};
 use crate::section::{Filter, FilterError, Format, SampleRatio, TelemetrySection};
 
 /// The service the telemetry describes: the OpenTelemetry resource of every
@@ -138,6 +139,13 @@ pub enum InitError {
     /// The log filter does not parse.
     #[error(transparent)]
     Filter(#[from] FilterError),
+    /// The console's writer thread could not be started.
+    #[error("the console's writer thread could not be started")]
+    Console {
+        /// What the system reported.
+        #[source]
+        source: io::Error,
+    },
     /// The console filter could not be replaced: the subscriber is gone.
     #[error("the log filter could not be replaced")]
     Reload {
@@ -244,6 +252,7 @@ pub struct Telemetry {
     tracers: Option<SdkTracerProvider>,
     #[cfg(feature = "prometheus")]
     registry: prometheus::Registry,
+    console: OnceLock<Arc<Queue<io::Stdout>>>,
 }
 
 impl fmt::Debug for Telemetry {
@@ -342,6 +351,7 @@ impl Telemetry {
             tracers,
             #[cfg(feature = "prometheus")]
             registry,
+            console: OnceLock::new(),
         })
     }
 
@@ -355,6 +365,7 @@ impl Telemetry {
             tracers: Some(tracers),
             #[cfg(feature = "prometheus")]
             registry: prometheus::Registry::new(),
+            console: OnceLock::new(),
         }
     }
 
@@ -440,9 +451,16 @@ impl Telemetry {
     /// ([`crate::log_bridge::install`]) and returns the handle that replaces
     /// the console filter.
     ///
+    /// The console hands each line to one writer thread over a bounded
+    /// channel, so the thread that emits an event never waits on the stdout
+    /// lock or its write. A full channel holds the emitter back until there
+    /// is room, so no line is dropped. [`Telemetry::shutdown`] writes every
+    /// line queued before it.
+    ///
     /// # Errors
     ///
-    /// Returns [`InitError::Filter`] when the filter does not parse,
+    /// Returns [`InitError::Console`] when the writer thread cannot start,
+    /// [`InitError::Filter`] when the filter does not parse,
     /// [`InitError::Subscriber`] when the process has a subscriber and
     /// [`InitError::Logger`] when it has a `log` logger.
     pub fn install(
@@ -450,7 +468,10 @@ impl Telemetry {
         section: &TelemetrySection,
         console: &Console,
     ) -> Result<FilterHandle, InitError> {
-        let Layers { layers, filter } = self.layers(section, console, io::stdout)?;
+        let queue = Queue::start(io::stdout()).map_err(|source| InitError::Console { source })?;
+        let Layers { layers, filter } =
+            self.layers(section, console, QueueWriter(Arc::clone(&queue)))?;
+        let _first = self.console.set(queue);
         crate::log_bridge::install(tracing_subscriber::registry().with(layers))?;
         Ok(filter)
     }
@@ -472,13 +493,18 @@ impl Telemetry {
         String::from_utf8(text).map_err(|source| InitError::Utf8 { source })
     }
 
-    /// Flushes and stops the tracer and the meter provider.
+    /// Writes every console line queued so far, flushes and stops the
+    /// tracer and the meter provider. A console line emitted later is
+    /// written by the thread that emits it.
     ///
     /// # Errors
     ///
     /// Returns [`InitError::Shutdown`] naming the provider that could not
     /// flush or stop; both are asked to stop either way.
     pub fn shutdown(&self) -> Result<(), InitError> {
+        if let Some(console) = self.console.get() {
+            console.close();
+        }
         let traces = self
             .tracers
             .as_ref()

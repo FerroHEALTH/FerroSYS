@@ -33,6 +33,7 @@
 pub mod console;
 pub mod log_bridge;
 pub mod panic;
+mod queue;
 #[cfg(feature = "axum")]
 pub mod request_log;
 pub mod section;
