@@ -486,7 +486,7 @@ fn a_key_expiration_time_bounds_the_validity() {
 
 #[test]
 fn the_crate_names_no_rpgp_public_key_primitive() {
-    // NOTE: the OpenVEX statements for RUSTSEC-2023-0071 and RUSTSEC-2026-0387 rest on this: every public-key operation runs in aws-lc-rs.
+    // NOTE: the OpenVEX statements for RUSTSEC-2023-0071, RUSTSEC-2026-0387 and RUSTSEC-2026-0620 rest on this: every public-key operation runs in aws-lc-rs.
     let sources = [
         include_str!("../../src/composite.rs"),
         include_str!("../../src/certificate.rs"),
@@ -522,6 +522,9 @@ fn the_crate_names_no_rpgp_public_key_primitive() {
             "p384",
             "p521",
             "k256",
+            "curve25519_dalek",
+            "ed25519_dalek",
+            "x25519_dalek",
         ] {
             assert!(
                 !source.contains(&format!("{primitive}::")),
