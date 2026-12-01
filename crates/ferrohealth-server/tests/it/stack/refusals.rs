@@ -239,11 +239,11 @@ async fn a_body_past_the_limit_is_answered_413() {
 async fn a_timeout_is_written_with_the_product_refusal_body() {
     let app = app(product(), serving(), &section(), refusing());
     let (status, _, body) = get_status(app, "/ferrosys/slow").await;
-    assert_eq!(StatusCode::REQUEST_TIMEOUT, status);
+    assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
     let body: serde_json::Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(
         serde_json::json!({
-            "refused": 408,
+            "refused": 503,
             "reason": ferrohealth_server::refusal::TIMEOUT,
             "path": "/ferrosys/slow",
             "request_id_length": 36,

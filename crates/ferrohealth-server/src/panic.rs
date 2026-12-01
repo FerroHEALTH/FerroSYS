@@ -37,16 +37,6 @@ where
     Arc::new(move |uri, ids| body(uri, ids.server))
 }
 
-/// The body a product that names none answers with: the RFC 9457 problem
-/// details of [`crate::problem::panic_body`].
-///
-/// It is an `about:blank` `500` (§4.2.1) with a fixed detail and the
-/// server's request id as the instance, never the panic's message (§5).
-#[must_use]
-pub fn default_body() -> PanicBody {
-    crate::problem::panic_body()
-}
-
 /// The marker [`caught`] leaves on the response for [`render`].
 #[derive(Debug, Clone, Copy)]
 struct Panicked;

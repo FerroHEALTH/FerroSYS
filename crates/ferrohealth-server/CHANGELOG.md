@@ -25,13 +25,15 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
   status from the `408`, such as a FHIR gateway answering `504`, reads the
   `503` and the reason now, and a test that expected `408` for a slow
   handler expects `503`.
-- Breaking: the panic body of a product that names none,
-  `panic::default_body`, is the RFC 9457 problem details of
+- Breaking: the panic body of a product that names none, the one
+  `StackPolicy::default` sets, is the RFC 9457 problem details of
   `problem::panic_body` (`application/problem+json`, an `about:blank`
   `500` with a fixed detail and the request id as a `urn:uuid:`
   instance), where it was a JSON object of our own shape with `error`,
   `message` and `request_id` members (#512). RFC 9457 governs an HTTP API's
   error body, and the crate already wrote it for a product that opted in.
+  `panic::default_body` is removed: a product that named it takes
+  `problem::panic_body`.
 
 ## [0.14.1] - 2026-11-30
 

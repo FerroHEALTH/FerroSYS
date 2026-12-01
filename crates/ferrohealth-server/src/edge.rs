@@ -264,19 +264,20 @@ where
             {
                 None
             }
-            None => {
-                let over = decoded.as_ref().map_or_else(
-                    || Arc::new(AtomicBool::new(false)),
-                    |watch| Arc::clone(&watch.over),
-                );
-                let flag = Arc::clone(&over);
-                request = request.map(|body| Body::new(Watched::new(body, watched_limit, flag)));
-                Some(over)
-            }
+            None => Some(decoded.as_ref().map_or_else(
+                || Arc::new(AtomicBool::new(false)),
+                |watch| Arc::clone(&watch.over),
+            )),
         };
+        let arriving = (!request.body().is_end_stream()).then(|| Arc::new(AtomicBool::new(false)));
+        if over_limit.is_some() || arriving.is_some() {
+            let over = over_limit.clone();
+            let waiting = arriving.clone();
+            request =
+                request.map(|body| Body::new(Watched::new(body, watched_limit, over, waiting)));
+        }
         let over_limit =
             over_limit.or_else(|| decoded.as_ref().map(|watch| Arc::clone(&watch.over)));
-        let (request, arriving) = Arriving::watch(request);
         let answer = Answer {
             settings: Arc::clone(&self.settings),
             uri: request.uri().clone(),
@@ -440,25 +441,37 @@ pin_project_lite::pin_project! {
     /// from it: a body with no declared length, which the body limit inside
     /// the edge refuses, or a decoded body inside its own limit, which also
     /// marks a stream that failed to decode and ends at its first error.
+    ///
+    /// A wire body also marks `waiting` while its reader waits for bytes the
+    /// client has not sent, the request still in transit that RFC 9110
+    /// §15.5.9 answers `408`.
     pub(crate) struct Watched<B> {
         #[pin]
         inner: B,
         seen: u64,
         limit: u64,
-        over: Arc<AtomicBool>,
+        over: Option<Arc<AtomicBool>>,
+        waiting: Option<Arc<AtomicBool>>,
         failed: Option<Arc<AtomicBool>>,
         ended: bool,
     }
 }
 
 impl<B> Watched<B> {
-    /// Watches `inner` against `limit` bytes, marking `over`.
-    fn new(inner: B, limit: u64, over: Arc<AtomicBool>) -> Self {
+    /// Watches `inner` against `limit` bytes, marking `over`, and marking
+    /// `waiting` while its reader waits.
+    fn new(
+        inner: B,
+        limit: u64,
+        over: Option<Arc<AtomicBool>>,
+        waiting: Option<Arc<AtomicBool>>,
+    ) -> Self {
         Self {
             inner,
             seen: 0,
             limit,
             over,
+            waiting,
             failed: None,
             ended: false,
         }
@@ -471,7 +484,8 @@ impl<B> Watched<B> {
             ..Self::new(
                 inner,
                 u64::try_from(watch.limit).unwrap_or(u64::MAX),
-                watch.over,
+                Some(watch.over),
+                None,
             )
         }
     }
@@ -493,7 +507,11 @@ where
         if *this.ended {
             return Poll::Ready(None);
         }
-        let polled = match std::task::ready!(this.inner.poll_frame(cx)) {
+        let polled = this.inner.poll_frame(cx);
+        if let Some(waiting) = this.waiting {
+            waiting.store(polled.is_pending(), Ordering::Relaxed);
+        }
+        let polled = match std::task::ready!(polled) {
             Some(Ok(frame)) => Some(Ok(frame)),
             Some(Err(error)) => Some(Err(error.into())),
             None => None,
@@ -504,8 +522,10 @@ where
                     *this.seen = this
                         .seen
                         .saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
-                    if *this.seen > *this.limit {
-                        this.over.store(true, Ordering::Relaxed);
+                    if *this.seen > *this.limit
+                        && let Some(over) = this.over
+                    {
+                        over.store(true, Ordering::Relaxed);
                     }
                 }
             }
@@ -515,11 +535,13 @@ where
                     // NOTE: no specification governs this: our own design; the decoder hands
                     // back the wire limit's error as it is, so both limits read as one `413`.
                     let mark = if error.is::<LengthLimitError>() {
-                        &*this.over
+                        this.over.as_deref()
                     } else {
-                        &**failed
+                        Some(&**failed)
                     };
-                    mark.store(true, Ordering::Relaxed);
+                    if let Some(mark) = mark {
+                        mark.store(true, Ordering::Relaxed);
+                    }
                 }
             }
             None => {}
@@ -529,57 +551,6 @@ where
 
     fn is_end_stream(&self) -> bool {
         self.ended || self.inner.is_end_stream()
-    }
-
-    fn size_hint(&self) -> SizeHint {
-        self.inner.size_hint()
-    }
-}
-
-pin_project_lite::pin_project! {
-    /// A request body that marks while its reader waits for bytes the
-    /// client has not sent, which is the request still in transit that
-    /// RFC 9110 §15.5.9 answers `408`.
-    struct Arriving<B> {
-        #[pin]
-        inner: B,
-        waiting: Arc<AtomicBool>,
-    }
-}
-
-impl Arriving<Body> {
-    /// Watches the body of `request` unless it already ended, as a request
-    /// with no body has, and returns the mark with it.
-    fn watch(request: Request<Body>) -> (Request<Body>, Option<Arc<AtomicBool>>) {
-        if request.body().is_end_stream() {
-            return (request, None);
-        }
-        let flag = Arc::new(AtomicBool::new(false));
-        let waiting = Arc::clone(&flag);
-        let request = request.map(|inner| Body::new(Self { inner, waiting }));
-        (request, Some(flag))
-    }
-}
-
-impl<B> HttpBody for Arriving<B>
-where
-    B: HttpBody<Data = Bytes>,
-{
-    type Data = Bytes;
-    type Error = B::Error;
-
-    fn poll_frame(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
-        let this = self.project();
-        let polled = this.inner.poll_frame(cx);
-        this.waiting.store(polled.is_pending(), Ordering::Relaxed);
-        polled
-    }
-
-    fn is_end_stream(&self) -> bool {
-        self.inner.is_end_stream()
     }
 
     fn size_hint(&self) -> SizeHint {
