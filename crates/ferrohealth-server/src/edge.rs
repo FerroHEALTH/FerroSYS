@@ -411,9 +411,6 @@ where
 /// product's shape, and any other is the handler's own.
 fn answered(answer: &Answer, response: Response) -> Response {
     let reason = refusal::reason(&response).or_else(|| {
-        if Arc::ptr_eq(&answer.settings.refusal_body, &refusal::DEFAULT_BODY) {
-            return None;
-        }
         let marked = |flag: &Option<Arc<AtomicBool>>| {
             flag.as_ref()
                 .is_some_and(|flag| flag.load(Ordering::Relaxed))

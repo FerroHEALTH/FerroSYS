@@ -142,8 +142,14 @@ async fn a_handler_past_the_timeout_is_answered_503() {
             StatusCode::SERVICE_UNAVAILABLE,
             ferrohealth_server::refusal::TIMEOUT
         ),
-        (status, body.as_str())
+        (status, detail(&body).as_str())
     );
+}
+
+/// The `detail` of the RFC 9457 problem `body`, the reason the stack gave.
+fn detail(body: &str) -> String {
+    let problem: serde_json::Value = serde_json::from_str(body).expect("a problem details body");
+    problem["detail"].as_str().expect("a detail").to_owned()
 }
 
 /// A product whose one write reads its body, then outlasts the timeout.
@@ -186,7 +192,7 @@ async fn a_handler_past_the_timeout_after_reading_its_body_is_answered_503() {
             StatusCode::SERVICE_UNAVAILABLE,
             ferrohealth_server::refusal::TIMEOUT
         ),
-        (status, body.as_str())
+        (status, detail(&body).as_str())
     );
 }
 
@@ -206,7 +212,7 @@ async fn a_body_still_arriving_at_the_timeout_is_answered_408() {
             StatusCode::REQUEST_TIMEOUT,
             ferrohealth_server::refusal::BODY_TIMEOUT
         ),
-        (status, body.as_str())
+        (status, detail(&body).as_str())
     );
 }
 

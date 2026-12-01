@@ -30,7 +30,7 @@ use http::header::{CACHE_CONTROL, ORIGIN, REFERER};
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use url::Url;
 
-use crate::refusal::{DEFAULT_BODY, RefusalBody};
+use crate::refusal::RefusalBody;
 use crate::request_id::{self, RequestIds};
 
 /// The fetch metadata header that names where a request comes from.
@@ -99,7 +99,7 @@ impl Default for SameOrigin {
     fn default() -> Self {
         Self {
             origin: None,
-            body: Arc::clone(&DEFAULT_BODY),
+            body: crate::problem::refusal_body(),
         }
     }
 }

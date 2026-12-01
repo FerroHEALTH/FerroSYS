@@ -231,7 +231,7 @@ async fn without_the_mark_the_stack_keeps_its_own_status() {
 }
 
 #[tokio::test]
-async fn the_default_body_keeps_the_extractors_own_413() {
+async fn the_default_body_writes_the_extractors_413_as_a_problem() {
     let app = app(product(), serving(), &section(), StackPolicy::default());
     let request = http::Request::builder()
         .method("POST")
@@ -240,10 +240,10 @@ async fn the_default_body_keeps_the_extractors_own_413() {
         .expect("the request builds");
     let (status, _, body) = send(app, request).await;
     assert_eq!(StatusCode::PAYLOAD_TOO_LARGE, status);
-    assert_ne!(
-        ferrohealth_server::refusal::TOO_LARGE,
-        body,
-        "the extractor's own text"
+    let body: serde_json::Value = serde_json::from_str(&body).expect("a problem details body");
+    assert_eq!(
+        (Some(413), Some(ferrohealth_server::refusal::TOO_LARGE)),
+        (body["status"].as_u64(), body["detail"].as_str())
     );
 }
 
@@ -411,7 +411,7 @@ async fn an_opted_in_panic_carries_no_message_path_or_trace() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_product_that_names_no_body_answers_a_panic_as_a_problem_and_a_refusal_as_text() {
+async fn a_product_that_names_no_body_answers_a_panic_and_a_refusal_as_problems() {
     let app = app(product(), serving(), &section(), StackPolicy::default());
     let content_type = |headers: &http::HeaderMap| {
         headers
@@ -427,7 +427,7 @@ async fn a_product_that_names_no_body_answers_a_panic_as_a_problem_and_a_refusal
     );
     let (status, headers, _) = get_status(app, "/ferrosys/slow").await;
     assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
-    assert_ne!(
+    assert_eq!(
         Some(ferrohealth_server::problem::MEDIA_TYPE),
         content_type(&headers).as_deref()
     );

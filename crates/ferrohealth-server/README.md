@@ -26,7 +26,8 @@ runs the same stack, the same health routes and the same shutdown.
     refused `413` without decoding the rest;
   - the refusals the stack writes itself (`408`, `413`, `415`, `429`, `503`) in
     the body the product supplies, such as a FHIR `OperationOutcome`, which
-    may answer a status of its own with `refusal::keep_status`;
+    may answer a status of its own with `refusal::keep_status`, or as RFC
+    9457 problem details when it supplies none;
   - the overload bound, always on: past `max_concurrent_requests` (256 by
     default) a request waits for a slot up to `admission_wait` (100 ms) in
     a first-come queue of `max_waiting_requests` (256), and is answered
@@ -103,10 +104,9 @@ runs the same stack, the same health routes and the same shutdown.
   for a product's error bodies outside FHIR: a `Problem` with the RFC's
   members and extension members, the product's types defined once in a
   `ProblemTypes` registry under a URI it documents, and
-  `problem::refusal_body` and `problem::panic_body`, which a product sets
-  in its `StackPolicy` to answer the stack's refusals and panics as
-  problems; `problem::panic_body` is also the panic body of a product that
-  names none. The body is `application/problem+json` whatever the client
+  `problem::refusal_body` and `problem::panic_body`, the refusal and panic
+  bodies `StackPolicy::default` sets, so the stack's refusals and panics are
+  problems unless a product names bodies of its own. The body is `application/problem+json` whatever the client
   asked for; it is JSON, so a client that accepts `application/json`
   reads it.
 - `console` (feature `console`) adds an operator console's

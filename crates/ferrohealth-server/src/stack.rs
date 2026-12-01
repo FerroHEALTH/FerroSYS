@@ -22,7 +22,7 @@ use crate::edge::{self, EdgeLayer, IdentifyLayer};
 use crate::health::{self, Health};
 use crate::overload::{Admission, AdmissionLayer};
 use crate::panic::PanicBody;
-use crate::refusal::{self, RefusalBody};
+use crate::refusal::RefusalBody;
 use crate::section::ServerSection;
 
 /// What a product decides inside the stack: the body of a panicked request,
@@ -34,7 +34,9 @@ pub struct StackPolicy {
     /// problem details of [`crate::problem::panic_body`].
     pub panic_body: PanicBody,
     /// The body of a refusal the stack writes: `408`, `413`, `415`, `429`,
-    /// `503`, and the `400` of an encoded body that does not decode.
+    /// `503`, and the `400` of an encoded body that does not decode; the
+    /// `Default` writes the RFC 9457 problem details of
+    /// [`crate::problem::refusal_body`].
     pub refusal_body: RefusalBody,
     /// The request log.
     pub request_log: RequestLog,
@@ -57,7 +59,7 @@ impl Default for StackPolicy {
     fn default() -> Self {
         Self {
             panic_body: crate::problem::panic_body(),
-            refusal_body: Arc::clone(&refusal::DEFAULT_BODY),
+            refusal_body: crate::problem::refusal_body(),
             request_log: RequestLog::default(),
             meter: None,
         }
