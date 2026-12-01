@@ -138,6 +138,9 @@ struct Answer {
     /// Set once a body with no declared length, or a decoded body, passed
     /// the limit.
     over_limit: Option<Arc<AtomicBool>>,
+    /// Set while the handler waits for request body bytes the client has
+    /// not sent yet.
+    arriving: Option<Arc<AtomicBool>>,
     /// Set once an encoded body failed to decode.
     failed: Option<Arc<AtomicBool>>,
 }
@@ -163,6 +166,22 @@ impl Answer {
             self.id.id(),
             self.client.as_ref().and_then(|client| client.to_str().ok()),
         )
+    }
+
+    /// The refusal of a request the timer stopped: `408` while the handler
+    /// waits for the rest of the request (RFC 9110 §15.5.9), else `503`
+    /// (§15.6.4), since a handler that received its request may have acted
+    /// on it and a `408` lets the client repeat the request.
+    fn timed_out(&self) -> Response {
+        let arriving = self
+            .arriving
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed));
+        if arriving {
+            self.refusal(StatusCode::REQUEST_TIMEOUT, refusal::BODY_TIMEOUT)
+        } else {
+            self.refusal(StatusCode::SERVICE_UNAVAILABLE, refusal::TIMEOUT)
+        }
     }
 
     /// A refusal of `status` for `reason` the stack writes itself.
@@ -257,12 +276,14 @@ where
         };
         let over_limit =
             over_limit.or_else(|| decoded.as_ref().map(|watch| Arc::clone(&watch.over)));
+        let (request, arriving) = Arriving::watch(request);
         let answer = Answer {
             settings: Arc::clone(&self.settings),
             uri: request.uri().clone(),
             id,
             client,
             over_limit,
+            arriving,
             failed: decoded.map(|watch| watch.failed),
         };
         if coding.is_err() {
@@ -355,9 +376,7 @@ where
                         sleep.set(Some(tokio::time::sleep_until(deadline)));
                     }
                     match sleep.as_pin_mut().map(|sleep| sleep.poll(cx)) {
-                        Some(Poll::Ready(())) => Poll::Ready(Ok(
-                            answer.refusal(StatusCode::REQUEST_TIMEOUT, refusal::TIMEOUT)
-                        )),
+                        Some(Poll::Ready(())) => Poll::Ready(Ok(answer.timed_out())),
                         _ => Poll::Pending,
                     }
                 }
@@ -510,6 +529,57 @@ where
 
     fn is_end_stream(&self) -> bool {
         self.ended || self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.inner.size_hint()
+    }
+}
+
+pin_project_lite::pin_project! {
+    /// A request body that marks while its reader waits for bytes the
+    /// client has not sent, which is the request still in transit that
+    /// RFC 9110 §15.5.9 answers `408`.
+    struct Arriving<B> {
+        #[pin]
+        inner: B,
+        waiting: Arc<AtomicBool>,
+    }
+}
+
+impl Arriving<Body> {
+    /// Watches the body of `request` unless it already ended, as a request
+    /// with no body has, and returns the mark with it.
+    fn watch(request: Request<Body>) -> (Request<Body>, Option<Arc<AtomicBool>>) {
+        if request.body().is_end_stream() {
+            return (request, None);
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        let waiting = Arc::clone(&flag);
+        let request = request.map(|inner| Body::new(Self { inner, waiting }));
+        (request, Some(flag))
+    }
+}
+
+impl<B> HttpBody for Arriving<B>
+where
+    B: HttpBody<Data = Bytes>,
+{
+    type Data = Bytes;
+    type Error = B::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
+        let this = self.project();
+        let polled = this.inner.poll_frame(cx);
+        this.waiting.store(polled.is_pending(), Ordering::Relaxed);
+        polled
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
     }
 
     fn size_hint(&self) -> SizeHint {

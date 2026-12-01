@@ -65,7 +65,7 @@ async fn every_answer_carries_the_set_and_no_hsts_without_tls() {
         ("/ferrosys/fhir/Patient/7", StatusCode::OK),
         ("/ferrosys/health/readiness", StatusCode::OK),
         ("/ferrosys/boom", StatusCode::INTERNAL_SERVER_ERROR),
-        ("/ferrosys/slow", StatusCode::REQUEST_TIMEOUT),
+        ("/ferrosys/slow", StatusCode::SERVICE_UNAVAILABLE),
         ("/elsewhere", StatusCode::NOT_FOUND),
     ] {
         let (got, headers, _) = get_status(app.clone(), uri).await;

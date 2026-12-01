@@ -188,7 +188,7 @@ async fn every_layer_covers_the_routes_beside_and_the_fallback() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_slow_route_beside_is_answered_408_with_the_product_body() {
+async fn a_slow_route_beside_is_answered_503_with_the_product_body() {
     let app = Stack::new(product(), serving(), &section(), refusing())
         .beside(Router::new().route(
             "/fhir/r4/slow",
@@ -199,9 +199,9 @@ async fn a_slow_route_beside_is_answered_408_with_the_product_body() {
         ))
         .into_router();
     let (status, _, body) = get_status(app, "/fhir/r4/slow").await;
-    assert_eq!(StatusCode::REQUEST_TIMEOUT, status);
+    assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
     let body: serde_json::Value = serde_json::from_str(&body).expect("JSON");
-    assert_eq!(408, body["refused"]);
+    assert_eq!(503, body["refused"]);
 }
 
 #[tokio::test]

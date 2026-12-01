@@ -37,22 +37,14 @@ where
     Arc::new(move |uri, ids| body(uri, ids.server))
 }
 
-/// The body a product that names none answers with: a JSON object naming the
-/// failure and the server's request id. No specification governs its shape:
-/// our own design.
+/// The body a product that names none answers with: the RFC 9457 problem
+/// details of [`crate::problem::panic_body`].
+///
+/// It is an `about:blank` `500` (§4.2.1) with a fixed detail and the
+/// server's request id as the instance, never the panic's message (§5).
 #[must_use]
 pub fn default_body() -> PanicBody {
-    from_server_id(|_uri, request_id| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            axum::Json(serde_json::json!({
-                "error": "internal",
-                "message": "the server could not answer this request",
-                "request_id": request_id,
-            })),
-        )
-            .into_response()
-    })
+    crate::problem::panic_body()
 }
 
 /// The marker [`caught`] leaves on the response for [`render`].

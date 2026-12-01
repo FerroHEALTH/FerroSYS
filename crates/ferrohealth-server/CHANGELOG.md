@@ -10,6 +10,29 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.15.0]
+
+### Fixed
+
+- Breaking: a handler that runs past `request_timeout` is answered
+  `503 Service Unavailable` with the reason `refusal::TIMEOUT`, where it
+  was answered `408 Request Timeout` (#511). RFC 9110 §15.5.9 defines `408`
+  as a request the server did not receive in full in time and lets the
+  client repeat it, so a client could repeat a write a running handler may
+  already have made. `408` now answers only a request whose handler is
+  still waiting for the request body when the time runs out, with the new
+  reason `refusal::BODY_TIMEOUT`. A product's refusal body that chose its
+  status from the `408`, such as a FHIR gateway answering `504`, reads the
+  `503` and the reason now, and a test that expected `408` for a slow
+  handler expects `503`.
+- Breaking: the panic body of a product that names none,
+  `panic::default_body`, is the RFC 9457 problem details of
+  `problem::panic_body` (`application/problem+json`, an `about:blank`
+  `500` with a fixed detail and the request id as a `urn:uuid:`
+  instance), where it was a JSON object of our own shape with `error`,
+  `message` and `request_id` members (#512). RFC 9457 governs an HTTP API's
+  error body, and the crate already wrote it for a product that opted in.
+
 ## [0.14.1] - 2026-11-30
 
 ### Changed

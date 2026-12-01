@@ -69,7 +69,7 @@ impl Default for StackPolicy {
 /// the overload bound and its queue on the product's routes and the routes
 /// beside, the request id, the request log, the client address, the refusal
 /// rendering, the panic rendering, the panic catch, the request timeout
-/// (`408`), the body limit (`413`, and the same ceiling for every
+/// (`503`, or `408` while the body is still arriving), the body limit (`413`, and the same ceiling for every
 /// extractor), the request decoding when it is on (`415` for a coding it
 /// does not decode, and the body limit on the decoded bytes), the response
 /// compression when it is on, then the routes.
