@@ -10,6 +10,20 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.24.0]
+
+### Added
+
+- Each load phase of a report records when the two halves of its measured
+  window ran, by the wall clock: `halves`, with `first` and `second`, each
+  with `from` and `to` in RFC 3339 UTC, split where the arrivals are
+  split. A product can now set a half that a pair was refused on beside
+  its own logs, such as a database's autovacuum entries. A report written
+  before 0.24.0 still reads, with the field absent; a reader before 0.24.0
+  refuses a report that carries it, as it refuses any unknown field.
+  Breaking for a library consumer that builds a `LoadReport`, which now
+  sets `halves` (#507).
+
 ## [0.23.0] - 2026-11-30
 
 ### Changed

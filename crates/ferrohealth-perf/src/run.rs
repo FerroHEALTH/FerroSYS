@@ -34,7 +34,8 @@ use crate::plan::Plan;
 use crate::process::{Probe, ProcessError, Sample, Target};
 use crate::quantile::{QuantileName, max_ms, quantile};
 use crate::report::{
-    GroupReport, IdleReport, LoadReport, PlanIdentity, Report, ReportError, SCHEMA, TargetInfo,
+    GroupReport, HalfWindow, Halves, IdleReport, LoadReport, PlanIdentity, Report, ReportError,
+    SCHEMA, TargetInfo,
 };
 use crate::summary;
 
@@ -339,6 +340,7 @@ pub(crate) async fn load_phase(
         let group = GroupReport::new(record.answered, &record.first, &record.second)?;
         groups.insert(name.clone(), group);
     }
+    let halves = halves(measured_start, load.duration());
     Ok(LoadReport {
         measured_secs: load.duration().as_secs_f64(),
         planned: outcome.planned,
@@ -352,9 +354,44 @@ pub(crate) async fn load_phase(
         peak_memory_bytes: peak,
         cpu_ms: cpu_between(first, last).map(|cpu| cpu.as_secs_f64() * 1_000.0),
         transactions: delta(before, after)?,
+        halves,
         groups,
         failures: outcome.failures,
     })
+}
+
+/// The wall-clock halves of a measured window that starts at `measured_start`
+/// and lasts `duration`, split where `load::drive` splits the arrivals; none
+/// when an instant falls outside the clock's range.
+fn halves(measured_start: Instant, duration: Duration) -> Option<Halves> {
+    let (wall, now) = (jiff::Timestamp::now(), Instant::now());
+    let start = wall_clock(measured_start, wall, now)?;
+    let middle = start.checked_add(signed(duration / 2)?).ok()?;
+    let end = start.checked_add(signed(duration)?).ok()?;
+    Some(Halves {
+        first: HalfWindow {
+            from: start.to_string(),
+            to: middle.to_string(),
+        },
+        second: HalfWindow {
+            from: middle.to_string(),
+            to: end.to_string(),
+        },
+    })
+}
+
+/// The wall-clock time of the monotonic `at`, given that the wall clock read
+/// `wall` when the monotonic clock read `now`.
+fn wall_clock(at: Instant, wall: jiff::Timestamp, now: Instant) -> Option<jiff::Timestamp> {
+    if at >= now {
+        wall.checked_add(signed(at.duration_since(now))?).ok()
+    } else {
+        wall.checked_sub(signed(now.duration_since(at))?).ok()
+    }
+}
+
+fn signed(duration: Duration) -> Option<jiff::SignedDuration> {
+    jiff::SignedDuration::try_from(duration).ok()
 }
 
 /// Carries out one run.
@@ -534,6 +571,36 @@ mod tests {
     use super::*;
     use crate::baseline::{Baseline, Shape};
     use crate::report::fixture;
+
+    #[test]
+    fn a_monotonic_instant_reads_on_the_wall_clock_either_side_of_now() {
+        let wall: jiff::Timestamp = "2026-12-01T00:00:00Z".parse().unwrap();
+        let now = Instant::now();
+        let later = now + Duration::from_millis(1_500);
+        assert_eq!(
+            wall_clock(later, wall, now).unwrap().to_string(),
+            "2026-12-01T00:00:01.5Z"
+        );
+        let earlier = now.checked_sub(Duration::from_secs(10)).unwrap();
+        assert_eq!(
+            wall_clock(earlier, wall, now).unwrap().to_string(),
+            "2026-11-30T23:59:50Z"
+        );
+    }
+
+    #[test]
+    fn the_halves_split_the_measured_window_in_two_by_the_wall_clock() {
+        let start = Instant::now();
+        let halves = halves(start, Duration::from_secs(60)).unwrap();
+        let at = |text: &str| text.parse::<jiff::Timestamp>().unwrap();
+        assert_eq!(halves.first.to, halves.second.from);
+        let first = at(&halves.first.to).duration_since(at(&halves.first.from));
+        let second = at(&halves.second.to).duration_since(at(&halves.second.from));
+        assert_eq!(first, jiff::SignedDuration::from_secs(30));
+        assert_eq!(second, jiff::SignedDuration::from_secs(30));
+        let lead = jiff::Timestamp::now().duration_since(at(&halves.first.from));
+        assert!(lead.abs() < jiff::SignedDuration::from_secs(5), "{lead:?}");
+    }
 
     fn options(dir: &Path) -> RunOptions {
         RunOptions {
