@@ -10,7 +10,10 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
-## [0.24.0]
+## [0.24.1] - 2026-12-01
+
+The tag `ferrohealth-perf-v0.24.0` was cut without the release edits of this
+section and was never published; 0.24.1 is the first release of this change.
 
 ### Added
 
@@ -19,7 +22,7 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   with `from` and `to` in RFC 3339 UTC, split where the arrivals are
   split. A product can now set a half that a pair was refused on beside
   its own logs, such as a database's autovacuum entries. A report written
-  before 0.24.0 still reads, with the field absent; a reader before 0.24.0
+  before 0.24.1 still reads, with the field absent; a reader before 0.24.1
   refuses a report that carries it, as it refuses any unknown field.
   Breaking for a library consumer that builds a `LoadReport`, which now
   sets `halves` (#507).
@@ -510,7 +513,8 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   `$GITHUB_STEP_SUMMARY`, and the host fingerprint with a warning when it
   differs from the baseline's (#249).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.23.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.24.1...HEAD
+[0.24.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.23.0...ferrohealth-perf-v0.24.1
 [0.23.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.22.0...ferrohealth-perf-v0.23.0
 [0.22.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.21.0...ferrohealth-perf-v0.22.0
 [0.21.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.20.0...ferrohealth-perf-v0.21.0
