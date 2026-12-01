@@ -120,7 +120,7 @@ runs the same stack, the same health routes and the same shutdown.
 
 ```toml
 [dependencies]
-ferrohealth-server = "=0.14.1"
+ferrohealth-server = "=0.15.0"
 ```
 
 Start the telemetry with `telemetry::install` (feature `otlp`), which also
