@@ -17,10 +17,11 @@
 //! asks for `application/json` reads it, and HTTP lets a server answer a
 //! type the client did not list (RFC 9457 §3, RFC 9110 §12.5.1).
 //!
-//! [`refusal_body`] and [`panic_body`] are the opt-in for the stack's own
-//! answers: a product that sets them in its `StackPolicy` writes the `408`,
-//! `413`, `429`, `503` and the panic's `500` as problem details. A product
-//! that has not moved keeps its own bodies, and `refusal::keep_status`.
+//! [`refusal_body`] is the opt-in for the stack's refusals: a product that
+//! sets it in its `StackPolicy` writes the `408`, `413`, `429` and `503` as
+//! problem details. [`panic_body`] writes the panic's `500`, and is the
+//! panic body of a product that names none. A product's own bodies, and
+//! `refusal::keep_status`, keep their shape.
 //!
 //! Neither body carries the request's path, a panic's message or anything
 //! a client sent, because a path can name a patient and a message can

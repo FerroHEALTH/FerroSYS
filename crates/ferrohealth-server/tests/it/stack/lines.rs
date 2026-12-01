@@ -76,7 +76,7 @@ async fn a_timeout_leaves_its_request_line() {
             app,
             get_request("/ferrosys/slow"),
             "/ferrosys/slow",
-            StatusCode::REQUEST_TIMEOUT,
+            StatusCode::SERVICE_UNAVAILABLE,
         )
         .await;
     }
@@ -134,7 +134,7 @@ fn gateway() -> StackPolicy {
     StackPolicy {
         refusal_body: ferrohealth_server::refusal::from_server_id(
             |_uri: &http::Uri, _request_id: &str, status: StatusCode, reason: &str| {
-                let chosen = if status == StatusCode::REQUEST_TIMEOUT {
+                let chosen = if reason == ferrohealth_server::refusal::TIMEOUT {
                     StatusCode::GATEWAY_TIMEOUT
                 } else {
                     StatusCode::SERVICE_UNAVAILABLE
@@ -167,7 +167,7 @@ async fn a_refusal_body_may_answer_its_own_status() {
             .map_or(0, http::HeaderValue::len)
     );
     let body: serde_json::Value = serde_json::from_str(&body).expect("JSON");
-    assert_eq!(408, body["refused"]);
+    assert_eq!(503, body["refused"]);
     let lines = request_lines(&capture);
     assert_eq!(
         vec![Some(504)],
@@ -330,14 +330,14 @@ async fn an_opted_in_timeout_is_problem_json_to_a_client_that_asks_for_json() {
         .body(Body::empty())
         .expect("the request builds");
     let (status, content_type, body) = problem_of(app, request).await;
-    assert_eq!(StatusCode::REQUEST_TIMEOUT, status);
+    assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
     assert_eq!(
         Some(ferrohealth_server::problem::MEDIA_TYPE),
         content_type.as_deref()
     );
     assert_eq!("about:blank", body["type"]);
-    assert_eq!("Request Timeout", body["title"]);
-    assert_eq!(408, body["status"]);
+    assert_eq!("Service Unavailable", body["title"]);
+    assert_eq!(503, body["status"]);
     assert_eq!(ferrohealth_server::refusal::TIMEOUT, body["detail"]);
     assert!(
         body["instance"]
@@ -410,15 +410,25 @@ async fn an_opted_in_panic_carries_no_message_path_or_trace() {
     );
 }
 
-#[tokio::test]
-async fn a_product_that_has_not_moved_keeps_its_own_status_and_body() {
+#[tokio::test(start_paused = true)]
+async fn a_product_that_names_no_body_answers_a_panic_as_a_problem_and_a_refusal_as_text() {
     let app = app(product(), serving(), &section(), StackPolicy::default());
-    let (status, headers, _) = get_status(app, "/ferrosys/boom").await;
-    assert_eq!(StatusCode::INTERNAL_SERVER_ERROR, status);
-    assert_ne!(
-        Some(ferrohealth_server::problem::MEDIA_TYPE),
+    let content_type = |headers: &http::HeaderMap| {
         headers
             .get(http::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    };
+    let (status, headers, _) = get_status(app.clone(), "/ferrosys/boom").await;
+    assert_eq!(StatusCode::INTERNAL_SERVER_ERROR, status);
+    assert_eq!(
+        Some(ferrohealth_server::problem::MEDIA_TYPE),
+        content_type(&headers).as_deref()
+    );
+    let (status, headers, _) = get_status(app, "/ferrosys/slow").await;
+    assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
+    assert_ne!(
+        Some(ferrohealth_server::problem::MEDIA_TYPE),
+        content_type(&headers).as_deref()
     );
 }

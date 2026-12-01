@@ -138,6 +138,9 @@ struct Answer {
     /// Set once a body with no declared length, or a decoded body, passed
     /// the limit.
     over_limit: Option<Arc<AtomicBool>>,
+    /// Set while the handler waits for request body bytes the client has
+    /// not sent yet.
+    arriving: Option<Arc<AtomicBool>>,
     /// Set once an encoded body failed to decode.
     failed: Option<Arc<AtomicBool>>,
 }
@@ -163,6 +166,22 @@ impl Answer {
             self.id.id(),
             self.client.as_ref().and_then(|client| client.to_str().ok()),
         )
+    }
+
+    /// The refusal of a request the timer stopped: `408` while the handler
+    /// waits for the rest of the request (RFC 9110 §15.5.9), else `503`
+    /// (§15.6.4), since a handler that received its request may have acted
+    /// on it and a `408` lets the client repeat the request.
+    fn timed_out(&self) -> Response {
+        let arriving = self
+            .arriving
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed));
+        if arriving {
+            self.refusal(StatusCode::REQUEST_TIMEOUT, refusal::BODY_TIMEOUT)
+        } else {
+            self.refusal(StatusCode::SERVICE_UNAVAILABLE, refusal::TIMEOUT)
+        }
     }
 
     /// A refusal of `status` for `reason` the stack writes itself.
@@ -245,16 +264,18 @@ where
             {
                 None
             }
-            None => {
-                let over = decoded.as_ref().map_or_else(
-                    || Arc::new(AtomicBool::new(false)),
-                    |watch| Arc::clone(&watch.over),
-                );
-                let flag = Arc::clone(&over);
-                request = request.map(|body| Body::new(Watched::new(body, watched_limit, flag)));
-                Some(over)
-            }
+            None => Some(decoded.as_ref().map_or_else(
+                || Arc::new(AtomicBool::new(false)),
+                |watch| Arc::clone(&watch.over),
+            )),
         };
+        let arriving = (!request.body().is_end_stream()).then(|| Arc::new(AtomicBool::new(false)));
+        if over_limit.is_some() || arriving.is_some() {
+            let over = over_limit.clone();
+            let waiting = arriving.clone();
+            request =
+                request.map(|body| Body::new(Watched::new(body, watched_limit, over, waiting)));
+        }
         let over_limit =
             over_limit.or_else(|| decoded.as_ref().map(|watch| Arc::clone(&watch.over)));
         let answer = Answer {
@@ -263,6 +284,7 @@ where
             id,
             client,
             over_limit,
+            arriving,
             failed: decoded.map(|watch| watch.failed),
         };
         if coding.is_err() {
@@ -355,9 +377,7 @@ where
                         sleep.set(Some(tokio::time::sleep_until(deadline)));
                     }
                     match sleep.as_pin_mut().map(|sleep| sleep.poll(cx)) {
-                        Some(Poll::Ready(())) => Poll::Ready(Ok(
-                            answer.refusal(StatusCode::REQUEST_TIMEOUT, refusal::TIMEOUT)
-                        )),
+                        Some(Poll::Ready(())) => Poll::Ready(Ok(answer.timed_out())),
                         _ => Poll::Pending,
                     }
                 }
@@ -421,25 +441,37 @@ pin_project_lite::pin_project! {
     /// from it: a body with no declared length, which the body limit inside
     /// the edge refuses, or a decoded body inside its own limit, which also
     /// marks a stream that failed to decode and ends at its first error.
+    ///
+    /// A wire body also marks `waiting` while its reader waits for bytes the
+    /// client has not sent, the request still in transit that RFC 9110
+    /// §15.5.9 answers `408`.
     pub(crate) struct Watched<B> {
         #[pin]
         inner: B,
         seen: u64,
         limit: u64,
-        over: Arc<AtomicBool>,
+        over: Option<Arc<AtomicBool>>,
+        waiting: Option<Arc<AtomicBool>>,
         failed: Option<Arc<AtomicBool>>,
         ended: bool,
     }
 }
 
 impl<B> Watched<B> {
-    /// Watches `inner` against `limit` bytes, marking `over`.
-    fn new(inner: B, limit: u64, over: Arc<AtomicBool>) -> Self {
+    /// Watches `inner` against `limit` bytes, marking `over`, and marking
+    /// `waiting` while its reader waits.
+    fn new(
+        inner: B,
+        limit: u64,
+        over: Option<Arc<AtomicBool>>,
+        waiting: Option<Arc<AtomicBool>>,
+    ) -> Self {
         Self {
             inner,
             seen: 0,
             limit,
             over,
+            waiting,
             failed: None,
             ended: false,
         }
@@ -452,7 +484,8 @@ impl<B> Watched<B> {
             ..Self::new(
                 inner,
                 u64::try_from(watch.limit).unwrap_or(u64::MAX),
-                watch.over,
+                Some(watch.over),
+                None,
             )
         }
     }
@@ -474,7 +507,11 @@ where
         if *this.ended {
             return Poll::Ready(None);
         }
-        let polled = match std::task::ready!(this.inner.poll_frame(cx)) {
+        let polled = this.inner.poll_frame(cx);
+        if let Some(waiting) = this.waiting {
+            waiting.store(polled.is_pending(), Ordering::Relaxed);
+        }
+        let polled = match std::task::ready!(polled) {
             Some(Ok(frame)) => Some(Ok(frame)),
             Some(Err(error)) => Some(Err(error.into())),
             None => None,
@@ -485,8 +522,10 @@ where
                     *this.seen = this
                         .seen
                         .saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
-                    if *this.seen > *this.limit {
-                        this.over.store(true, Ordering::Relaxed);
+                    if *this.seen > *this.limit
+                        && let Some(over) = this.over
+                    {
+                        over.store(true, Ordering::Relaxed);
                     }
                 }
             }
@@ -496,11 +535,13 @@ where
                     // NOTE: no specification governs this: our own design; the decoder hands
                     // back the wire limit's error as it is, so both limits read as one `413`.
                     let mark = if error.is::<LengthLimitError>() {
-                        &*this.over
+                        this.over.as_deref()
                     } else {
-                        &**failed
+                        Some(&**failed)
                     };
-                    mark.store(true, Ordering::Relaxed);
+                    if let Some(mark) = mark {
+                        mark.store(true, Ordering::Relaxed);
+                    }
                 }
             }
             None => {}

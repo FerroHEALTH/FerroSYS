@@ -10,6 +10,16 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.25.0]
+
+### Changed
+
+- Breaking: the gate builds on `ferrohealth-server` 0.15, which answers a
+  handler that runs past the request timeout `503` where it answered `408`
+  (RFC 9110 §15.5.9). The CLI, its flags and its report are unchanged; a
+  consumer of the library moves to `ferrohealth-server` 0.15 with it
+  (#511).
+
 ## [0.24.1] - 2026-12-01
 
 The tag `ferrohealth-perf-v0.24.0` was cut without the release edits of this

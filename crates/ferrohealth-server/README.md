@@ -12,9 +12,13 @@ runs the same stack, the same health routes and the same shutdown.
 - `stack::app` wraps a product's router, under its base path, in:
   - the request id: the server mints its own and logs it; a client's
     `X-Request-Id` is echoed and never logged;
-  - the panic catch: a `500` with the body the product supplies, and no
-    panic message in the body or the log;
-  - the request timeout (`408`) and the body limit (`413`);
+  - the panic catch: a `500` with the body the product supplies, RFC 9457
+    problem details when it supplies none, and no panic message in the body
+    or the log;
+  - the request timeout and the body limit (`413`): a handler that runs
+    past the timeout is answered `503` (RFC 9110 §15.6.4), and `408` only
+    while it still waits for the request body (RFC 9110 §15.5.9), since a
+    `408` lets the client repeat a request the handler may have acted on;
   - with `request_decompression` on (off by default), a request body in
     `Content-Encoding: gzip` or `br` decoded before the handler reads it,
     any other coding refused `415` with `Accept-Encoding`, and the body
@@ -101,7 +105,8 @@ runs the same stack, the same health routes and the same shutdown.
   `ProblemTypes` registry under a URI it documents, and
   `problem::refusal_body` and `problem::panic_body`, which a product sets
   in its `StackPolicy` to answer the stack's refusals and panics as
-  problems. The body is `application/problem+json` whatever the client
+  problems; `problem::panic_body` is also the panic body of a product that
+  names none. The body is `application/problem+json` whatever the client
   asked for; it is JSON, so a client that accepts `application/json`
   reads it.
 - `console` (feature `console`) adds an operator console's

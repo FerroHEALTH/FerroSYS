@@ -3,7 +3,8 @@
 
 //! The body of every refusal the stack writes itself, in the product's shape.
 //!
-//! The stack refuses a request that runs past the request timeout (`408`),
+//! The stack refuses a request whose handler runs past the request timeout
+//! (`503`, or `408` while the handler still waits for the request body),
 //! one whose declared body is larger than the limit (`413`), one past the
 //! overload bound (`503`), one past its caller's rate (`429`) and, with
 //! request decoding on, one in a content coding it does not decode (`415`). A product
@@ -51,8 +52,10 @@ pub static DEFAULT_BODY: LazyLock<RefusalBody> = LazyLock::new(|| {
 });
 
 /// Marks a response a [`RefusalBody`] rendered as answering with its own
-/// status, such as a FHIR gateway's `504 Gateway Timeout` for the stack's
-/// `408`; without the mark the stack sets the status it refused with.
+/// status; without the mark the stack sets the status it refused with.
+///
+/// A FHIR gateway, for one, answers `504 Gateway Timeout` for the stack's
+/// timeout `503`.
 ///
 /// The stack still adds the `Retry-After` of the refusal and the request id
 /// header.
@@ -73,8 +76,13 @@ fn set_status(rendered: &mut Response, status: StatusCode) {
     }
 }
 
-/// The reason of a request that ran past the request timeout.
+/// The reason of a request whose handler ran past the request timeout,
+/// answered `503` (RFC 9110 §15.6.4).
 pub const TIMEOUT: &str = "the request took longer than the server allows";
+
+/// The reason of a request whose body had not arrived when the request
+/// timeout ran out, answered `408` (RFC 9110 §15.5.9).
+pub const BODY_TIMEOUT: &str = "the request body did not arrive in the time the server allows";
 
 /// The reason of a body larger than the limit.
 pub const TOO_LARGE: &str = "the request body is larger than the server reads";
@@ -120,7 +128,7 @@ pub async fn render(body: RefusalBody, request: Request, next: Next) -> Response
     let reason = match reason(&response) {
         Some(reason) => reason,
         None if response.extensions().get::<Answered>().is_some() => return response,
-        None if status == StatusCode::REQUEST_TIMEOUT => TIMEOUT,
+        None if status == StatusCode::REQUEST_TIMEOUT => BODY_TIMEOUT,
         None if status == StatusCode::PAYLOAD_TOO_LARGE => TOO_LARGE,
         None => return response,
     };

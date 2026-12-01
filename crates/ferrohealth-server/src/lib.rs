@@ -11,7 +11,8 @@
 //!   it; a client's `X-Request-Id` is echoed and never logged.
 //! - [`mod@panic`]: a handler panic becomes a `500` with a body the product
 //!   supplies, and the panic message reaches neither the body nor the log.
-//! - the request timeout (`408`) and the body limit (`413`);
+//! - the request timeout (`503` for a handler that ran out of time, `408`
+//!   for a request body still arriving) and the body limit (`413`);
 //! - [`overload`]: past `max_concurrent_requests` (256 by default, always
 //!   on) a request waits up to `admission_wait` (100 ms) in a queue of
 //!   `max_waiting_requests` (256), then is answered `503` with
@@ -52,8 +53,9 @@
 //! operator console, with `same_origin` the check of its state-changing
 //! requests.
 //!
-//! No specification governs the stack: our own design, with the status
-//! codes and `Retry-After` of RFC 9110.
+//! The stack answers with the status codes and `Retry-After` of RFC 9110
+//! and writes the problem details of RFC 9457; no specification governs
+//! the order of its layers: our own design.
 
 pub mod api_headers;
 pub mod build_info;

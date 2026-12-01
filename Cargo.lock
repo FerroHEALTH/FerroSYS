@@ -1400,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-perf"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -1457,7 +1457,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.14.1"
+version = "0.15.0"
 dependencies = [
  "allocation-counter",
  "aws-lc-rs",

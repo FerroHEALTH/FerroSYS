@@ -21,7 +21,7 @@ use crate::decoding::DecodeLayer;
 use crate::edge::{self, EdgeLayer, IdentifyLayer};
 use crate::health::{self, Health};
 use crate::overload::{Admission, AdmissionLayer};
-use crate::panic::{self, PanicBody};
+use crate::panic::PanicBody;
 use crate::refusal::{self, RefusalBody};
 use crate::section::ServerSection;
 
@@ -30,7 +30,8 @@ use crate::section::ServerSection;
 /// of the stack's own metrics.
 #[derive(Clone)]
 pub struct StackPolicy {
-    /// The body of a panicked request.
+    /// The body of a panicked request; the `Default` writes the RFC 9457
+    /// problem details of [`crate::problem::panic_body`].
     pub panic_body: PanicBody,
     /// The body of a refusal the stack writes: `408`, `413`, `415`, `429`,
     /// `503`, and the `400` of an encoded body that does not decode.
@@ -55,7 +56,7 @@ impl std::fmt::Debug for StackPolicy {
 impl Default for StackPolicy {
     fn default() -> Self {
         Self {
-            panic_body: panic::default_body(),
+            panic_body: crate::problem::panic_body(),
             refusal_body: Arc::clone(&refusal::DEFAULT_BODY),
             request_log: RequestLog::default(),
             meter: None,
@@ -69,8 +70,8 @@ impl Default for StackPolicy {
 /// the overload bound and its queue on the product's routes and the routes
 /// beside, the request id, the request log, the client address, the refusal
 /// rendering, the panic rendering, the panic catch, the request timeout
-/// (`408`), the body limit (`413`, and the same ceiling for every
-/// extractor), the request decoding when it is on (`415` for a coding it
+/// (`503`, or `408` while the body is still arriving), the body limit
+/// (`413`, and the same ceiling for every extractor), the request decoding when it is on (`415` for a coding it
 /// does not decode, and the body limit on the decoded bytes), the response
 /// compression when it is on, then the routes.
 /// Every request the bound admits leaves one request line, a refusal and a

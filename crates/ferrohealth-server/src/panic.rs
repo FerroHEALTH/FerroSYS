@@ -37,24 +37,6 @@ where
     Arc::new(move |uri, ids| body(uri, ids.server))
 }
 
-/// The body a product that names none answers with: a JSON object naming the
-/// failure and the server's request id. No specification governs its shape:
-/// our own design.
-#[must_use]
-pub fn default_body() -> PanicBody {
-    from_server_id(|_uri, request_id| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            axum::Json(serde_json::json!({
-                "error": "internal",
-                "message": "the server could not answer this request",
-                "request_id": request_id,
-            })),
-        )
-            .into_response()
-    })
-}
-
 /// The marker [`caught`] leaves on the response for [`render`].
 #[derive(Debug, Clone, Copy)]
 struct Panicked;

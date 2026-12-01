@@ -45,7 +45,9 @@ pub struct ServerSection {
     /// The path every route is served under: empty, or starting with `/`
     /// and not ending with one.
     pub base_path: BasePath,
-    /// How long one request may take before the server answers `408`.
+    /// How long one request may take before the server answers `503`, or
+    /// `408` when the request body is still arriving (RFC 9110 §15.6.4 and
+    /// §15.5.9).
     pub request_timeout: Duration,
     /// How long a client may take to send its first byte once it connected,
     /// and each HTTP/1.1 request head from that head's first byte; a client

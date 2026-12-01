@@ -4,15 +4,19 @@
 //! The refusals and the panics: the timeout, the body limit, the bound, the
 //! panic catch and the ids every answer names.
 
+use std::convert::Infallible;
 use std::num::NonZeroUsize;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, Bytes, HttpBody};
 use axum::response::IntoResponse as _;
-use axum::routing::get;
+use axum::routing::{get, post};
 use http::StatusCode;
+use hyper::body::Frame;
 use tower::ServiceExt as _;
 
 use ferrohealth_server::section::ServerSection;
@@ -116,15 +120,94 @@ async fn the_default_panic_body_names_the_request_id() {
     let (status, _, body) = get_status(app, "/ferrosys/boom").await;
     assert_eq!(StatusCode::INTERNAL_SERVER_ERROR, status);
     let body: serde_json::Value = serde_json::from_str(&body).expect("JSON");
-    assert_eq!("internal", body["error"]);
-    assert_eq!(36, body["request_id"].as_str().map_or(0, str::len));
+    assert_eq!("about:blank", body["type"]);
+    assert_eq!("Internal Server Error", body["title"]);
+    assert_eq!(500, body["status"]);
+    assert_eq!(ferrohealth_server::problem::INTERNAL, body["detail"]);
+    assert_eq!(
+        45,
+        body["instance"]
+            .as_str()
+            .filter(|instance| instance.starts_with("urn:uuid:"))
+            .map_or(0, str::len)
+    );
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_slow_request_is_answered_408() {
+async fn a_handler_past_the_timeout_is_answered_503() {
     let app = app(product(), serving(), &section(), StackPolicy::default());
-    let (status, _, _) = get_status(app, "/ferrosys/slow").await;
-    assert_eq!(StatusCode::REQUEST_TIMEOUT, status);
+    let (status, _, body) = get_status(app, "/ferrosys/slow").await;
+    assert_eq!(
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            ferrohealth_server::refusal::TIMEOUT
+        ),
+        (status, body.as_str())
+    );
+}
+
+/// A product whose one write reads its body, then outlasts the timeout.
+fn slow_writes() -> Router {
+    Router::new().route(
+        "/write",
+        post(|body: String| async move {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            body
+        }),
+    )
+}
+
+/// A request body whose client never sends its bytes.
+struct Stalled;
+
+impl HttpBody for Stalled {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        Poll::Pending
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_handler_past_the_timeout_after_reading_its_body_is_answered_503() {
+    let app = app(slow_writes(), serving(), &section(), StackPolicy::default());
+    let request = http::Request::builder()
+        .method("POST")
+        .uri("/ferrosys/write")
+        .body(Body::from("a write"))
+        .expect("the request builds");
+    let (status, _, body) = send(app, request).await;
+    assert_eq!(
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            ferrohealth_server::refusal::TIMEOUT
+        ),
+        (status, body.as_str())
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_body_still_arriving_at_the_timeout_is_answered_408() {
+    let app = app(slow_writes(), serving(), &section(), StackPolicy::default());
+    let body = Body::new(Stalled);
+    let request = http::Request::builder()
+        .method("POST")
+        .uri("/ferrosys/write")
+        .header(http::header::CONTENT_LENGTH, "7")
+        .body(body)
+        .expect("the request builds");
+    let (status, _, body) = send(app, request).await;
+    assert_eq!(
+        (
+            StatusCode::REQUEST_TIMEOUT,
+            ferrohealth_server::refusal::BODY_TIMEOUT
+        ),
+        (status, body.as_str())
+    );
 }
 
 #[tokio::test]
@@ -156,11 +239,11 @@ async fn a_body_past_the_limit_is_answered_413() {
 async fn a_timeout_is_written_with_the_product_refusal_body() {
     let app = app(product(), serving(), &section(), refusing());
     let (status, _, body) = get_status(app, "/ferrosys/slow").await;
-    assert_eq!(StatusCode::REQUEST_TIMEOUT, status);
+    assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
     let body: serde_json::Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(
         serde_json::json!({
-            "refused": 408,
+            "refused": 503,
             "reason": ferrohealth_server::refusal::TIMEOUT,
             "path": "/ferrosys/slow",
             "request_id_length": 36,
@@ -342,7 +425,12 @@ async fn every_answer_the_stack_writes_echoes_the_request_id() {
         refusing(),
     );
     let requests = [
-        ("GET", "/ferrosys/slow", None, StatusCode::REQUEST_TIMEOUT),
+        (
+            "GET",
+            "/ferrosys/slow",
+            None,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
         (
             "GET",
             "/ferrosys/boom",
@@ -483,12 +571,12 @@ async fn a_panic_body_names_the_id_the_response_echoes_beside_the_server_s() {
 async fn a_refusal_body_names_the_id_the_response_echoes_beside_the_server_s() {
     let app = app(product(), serving(), &section(), naming_both_ids());
     let (status, server, echoed, header) =
-        named_ids(app.clone(), "/ferrosys/slow", Some("corr-408")).await;
-    assert_eq!(StatusCode::REQUEST_TIMEOUT, status);
-    assert_eq!(("corr-408", "corr-408"), (echoed.as_str(), header.as_str()));
+        named_ids(app.clone(), "/ferrosys/slow", Some("corr-503")).await;
+    assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
+    assert_eq!(("corr-503", "corr-503"), (echoed.as_str(), header.as_str()));
     assert_eq!(36, server.len(), "the server's id stays available");
     let (status, server, echoed, header) = named_ids(app, "/ferrosys/slow", None).await;
-    assert_eq!(StatusCode::REQUEST_TIMEOUT, status);
+    assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
     assert_eq!(36, server.len());
     assert_eq!(
         (server.as_str(), server.as_str()),
@@ -506,7 +594,7 @@ async fn a_panic_after_the_handler_waited_is_caught() {
         "the message is withheld: {body}"
     );
     let body: serde_json::Value = serde_json::from_str(&body).expect("JSON");
-    assert_eq!("internal", body["error"]);
+    assert_eq!(500, body["status"]);
 }
 
 #[tokio::test]
