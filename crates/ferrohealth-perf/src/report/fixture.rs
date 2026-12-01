@@ -39,6 +39,7 @@ pub(crate) fn tailed(latency_ms: u64, tail_ms: u64, n: u64) -> LoadReport {
         peak_memory_bytes: Some(100_000_000),
         cpu_ms: Some(2.0 * 100.0 * 0.5),
         transactions: Some(2 * n),
+        halves: None,
         groups: BTreeMap::from([(
             "read".to_owned(),
             GroupReport::new(2 * n, &half, &half).unwrap(),

@@ -160,11 +160,38 @@ pub struct LoadReport {
     /// was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transactions: Option<u64>,
+    /// When each half of the measured window ran, by the wall clock; absent
+    /// in a report written before 0.24.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub halves: Option<Halves>,
     /// Each group, by name.
     pub groups: BTreeMap<String, GroupReport>,
     /// The failures over the whole phase, by group and kind.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub failures: BTreeMap<String, BTreeMap<String, u64>>,
+}
+
+/// The two halves of a load phase's measured window, by the wall clock, so
+/// a half can be set beside what else happened then, such as a database's
+/// own log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Halves {
+    /// The first half.
+    pub first: HalfWindow,
+    /// The second half.
+    pub second: HalfWindow,
+}
+
+/// When one half of a measured window ran: an arrival intended from `from`
+/// up to `to` falls in it, each RFC 3339 in UTC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HalfWindow {
+    /// Its start.
+    pub from: String,
+    /// Its end, the next half's start.
+    pub to: String,
 }
 
 /// One group of the load phase.
@@ -419,6 +446,7 @@ mod tests {
             peak_memory_bytes: None,
             cpu_ms: None,
             transactions: None,
+            halves: None,
             groups: BTreeMap::from([("read".to_owned(), GroupReport::new(400, &a, &b).unwrap())]),
             failures: BTreeMap::new(),
         }
@@ -628,6 +656,28 @@ mod tests {
         let (a, b) = group.halves().unwrap();
         assert_eq!((200, 200), (a.len(), b.len()));
         assert_eq!(400, load.answered());
+    }
+
+    #[test]
+    fn a_load_phase_keeps_its_halves_and_one_written_before_them_reads_without() {
+        let mut load = load_of(10, 10);
+        load.halves = Some(Halves {
+            first: HalfWindow {
+                from: "2026-12-01T00:00:10Z".to_owned(),
+                to: "2026-12-01T00:00:40Z".to_owned(),
+            },
+            second: HalfWindow {
+                from: "2026-12-01T00:00:40Z".to_owned(),
+                to: "2026-12-01T00:01:10Z".to_owned(),
+            },
+        });
+        let text = serde_json::to_string(&load).unwrap();
+        assert_eq!(load, serde_json::from_str::<LoadReport>(&text).unwrap());
+        let mut value = serde_json::to_value(&load).unwrap();
+        value.as_object_mut().unwrap().remove("halves");
+        let older: LoadReport = serde_json::from_value(value).unwrap();
+        assert_eq!(None, older.halves);
+        assert!(!serde_json::to_string(&older).unwrap().contains("halves"));
     }
 
     #[test]
