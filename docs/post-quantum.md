@@ -8,9 +8,9 @@ release workflows, the algorithm each uses, and whether it resists a
 cryptographically relevant quantum computer. The machine-readable copy is
 `conformance/post-quantum.tsv`, one row per use, with five tab-separated
 columns: `use`, `algorithm`, `safe` (`yes` or `no`), `pq_standard` (the
-standard that defines the post-quantum form, `no standard yet`, or, for a
-classical use FerroSYS does not choose, whose choice it is and the text
-that says so) and `location`. Every change that adds, removes or changes a cryptographic use
+standard that defines the post-quantum form, or `no standard yet`) and
+`location`, which ends with the reason in parentheses on a `no standard yet`
+row. Every change that adds, removes or changes a cryptographic use
 updates both in the same pull request. `scripts/checks/post-quantum.sh
 --update` rewrites the table below and the README badge
 (`conformance/badges/post-quantum.json`) from the file, and CI fails when
@@ -39,10 +39,14 @@ either disagrees with it or a location names a file the tree does not hold.
 
 A row is `safe` when every key it depends on is established or verified by
 a post-quantum or hybrid mechanism, or when it is a symmetric primitive at
-128 bits or more. A row whose post-quantum form has no standard yet counts
-as not safe. A row whose keys the operator's certificates hold counts as safe
-when FerroSYS presents and verifies their post-quantum form under its
-standard.
+128 bits or more. A row is `no standard yet` when no published standard
+defines a post-quantum form of its mechanism, or when a third party runs the
+mechanism and offers none FerroSYS could choose. Such a row counts as not
+safe and stays out of the badge's fraction; every other row counts in it,
+whether it is safe or not. A row whose keys the operator's certificates
+hold counts as safe when FerroSYS presents and verifies their post-quantum
+form under its standard, so TLS certificate authentication counts in every
+product (RFC 9881).
 
 ## What FerroSYS does
 
@@ -76,9 +80,11 @@ under the operating system's policy. TLS 1.2 defines no ML-DSA
 signature, so a connection that falls back to TLS 1.2 authenticates
 classically.
 
-## Whose choice the classical rows are
+## The rows with no post-quantum form to choose
 
-Three rows stay classical, and FerroSYS does not choose their algorithm:
+Three rows stay classical and are `no standard yet`. The TLS 1.2 key
+exchange has no post-quantum standard, and a third party runs the other
+two and offers none FerroSYS could choose:
 
 - **The TLS 1.2 key exchange:** X25519MLKEM768 is a TLS 1.3 group
   (RFC 10024), and no post-quantum key exchange will be specified for
@@ -104,7 +110,7 @@ Three rows stay classical, and FerroSYS does not choose their algorithm:
 | TLS 1.3 key exchange of the healthcheck, TlsClient and revocation clients | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `crates/ferrohealth-server/src/tls.rs, crates/ferrohealth-server/src/tls_client.rs, crates/ferrohealth-server/src/revocation.rs` |
 | TLS 1.3 key exchange of reqwest clients and other default-provider rustls users | X25519MLKEM768 first (rustls prefer-post-quantum) | yes | RFC 10024 | `Cargo.toml (rustls features), crates/ferrohealth-server/src/tls_client.rs (TlsClient::apply)` |
 | TLS 1.3 key exchange of the OTLP export | X25519MLKEM768 first, through the TlsClient configuration | yes | RFC 10024 | `crates/ferrohealth-telemetry/src/telemetry/otlp.rs` |
-| TLS 1.2 key exchange where min_version lowers the minimum | ECDHE over X25519, P-256 or P-384 | no | none for TLS 1.2 (RFC 9851 §2); the operator's choice, for eHDSI peers (eHDSI Cryptographic Algorithms 9.0.0 §3) | `crates/ferrohealth-server/src/tls.rs (protocol_versions)` |
+| TLS 1.2 key exchange where min_version lowers the minimum | ECDHE over X25519, P-256 or P-384 | no | no standard yet | `crates/ferrohealth-server/src/tls.rs (protocol_versions; RFC 9851 §2: TLS 1.2 gets no post-quantum key exchange)` |
 | TLS certificate authentication of the listener, the healthcheck and TlsClient::client_config | ML-DSA-44, ML-DSA-65 or ML-DSA-87 in TLS 1.3, or ECDSA, RSA or Ed25519, as the operator's certificates hold | yes | RFC 9881; draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0904 to 0x0906) | `crates/ferrohealth-server/src/tls.rs, crates/ferrohealth-server/src/tls_client.rs` |
 | TLS server certificate verification of TlsClient::platform_config | ML-DSA-44, ML-DSA-65 or ML-DSA-87 in TLS 1.3 for a chain to a root of the table, verified by webpki on every operating system with its revocation check mandatory, or ECDSA, RSA or Ed25519 as the operator's certificates hold; a chain to any other root is the platform verifier's, under the operating system's policy | yes | RFC 9881; draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0904 to 0x0906) | `crates/ferrohealth-server/src/tls_client/platform.rs, crates/ferrohealth-server/src/revocation.rs` |
 | TLS record protection | AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 | yes | NIST IR 8547 4.1.3 | `crates/ferrohealth-server/src/tls.rs` |
@@ -114,5 +120,5 @@ Three rows stay classical, and FerroSYS does not choose their algorithm:
 | Password protection of a ferrohealth-openpgp-pq secret key | AEAD with an Argon2 derived key (RFC 9580 v6 S2K) | yes | NIST IR 8547 4.1.3 | `crates/ferrohealth-openpgp-pq/src/key.rs` |
 | DPoP proofs the performance gate signs | ML-DSA-44, ML-DSA-65 or ML-DSA-87 with an ML-DSA plan key, or ES256 or ES384 with an EC key, as the plan's key holds | yes | RFC 9964 | `crates/ferrohealth-perf/src/credentials.rs` |
 | Client assertions the performance gate signs | ML-DSA-44, ML-DSA-65 or ML-DSA-87 with an ML-DSA plan key, or ES256, ES384, RS256 to PS512 or EdDSA with a classical key, as the plan's key holds | yes | RFC 9964 | `crates/ferrohealth-perf/src/credentials.rs` |
-| crates.io publishing | Trusted Publishing (OIDC token from GitHub, RS256) | no | none offered: GitHub's choice (its OIDC issuer lists only RS256) | `.github/workflows/release.yml, .github/workflows/publish-crates.yml` |
-| Release build provenance | Sigstore attestation (ECDSA P-256) | no | none operational: Sigstore's choice (its algorithm registry marks ML-DSA not operational) | `.github/workflows/release-crate.yml` |
+| crates.io publishing | Trusted Publishing (OIDC token from GitHub, RS256) | no | no standard yet | `.github/workflows/release.yml, .github/workflows/publish-crates.yml (GitHub runs the OIDC issuer and lists only RS256 in its id_token_signing_alg_values_supported)` |
+| Release build provenance | Sigstore attestation (ECDSA P-256) | no | no standard yet | `.github/workflows/release-crate.yml (Sigstore runs the signing and its algorithm registry marks ML-DSA not yet operational)` |
