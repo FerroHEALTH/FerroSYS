@@ -10,6 +10,15 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.26.0]
+
+### Changed
+
+- Breaking: the gate builds on `ferrohealth-server` 0.16, whose stack
+  answers its refusals as RFC 9457 problem details by default (#514). The
+  CLI, its flags and its report are unchanged; a consumer of the library
+  moves to `ferrohealth-server` 0.16 with it.
+
 ## [0.25.0] - 2026-12-02
 
 ### Changed

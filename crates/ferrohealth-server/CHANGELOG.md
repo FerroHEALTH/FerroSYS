@@ -10,6 +10,21 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.16.0]
+
+### Fixed
+
+- Breaking: the refusal body of a product that names none, the one
+  `StackPolicy::default` and `same_origin::SameOrigin::default` set, is the
+  RFC 9457 problem details of `problem::refusal_body`
+  (`application/problem+json`, an `about:blank` problem with the stack's
+  reason as the detail and the request id as a `urn:uuid:` instance), where
+  it was the reason as plain text (#514). RFC 9457 governs an HTTP API's
+  error body. The `413` a body extractor raises and the `400` of a body that
+  does not decode are written as problems too, where the plain-text default
+  kept the extractor's own text. `refusal::DEFAULT_BODY` is removed: a
+  product that named it takes `problem::refusal_body`.
+
 ## [0.15.0] - 2026-12-02
 
 ### Fixed

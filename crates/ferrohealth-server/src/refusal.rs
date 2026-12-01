@@ -15,9 +15,11 @@
 //! a body extractor raises because the body passed the limit, or its decoded
 //! bytes did, and a `400` it raises because an encoded body did not decode,
 //! are written with a product's body too; any other response a handler
-//! wrote is never rewritten. No specification governs the rest: our own design.
+//! wrote is never rewritten. A product that names no body answers with the
+//! RFC 9457 problem details of [`crate::problem::refusal_body`] (§3, the
+//! `about:blank` type of §4.2.1).
 
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use axum::extract::Request;
 use axum::middleware::Next;
@@ -40,16 +42,6 @@ where
 {
     Arc::new(move |uri, ids, status, reason| body(uri, ids.server, status, reason))
 }
-
-/// The body a product that names none answers with: the reason as plain
-/// text. A product takes it with `Arc::clone(&DEFAULT_BODY)`, and the stack
-/// tells it from a product's own body by pointer.
-///
-/// A `413` a body extractor raises keeps the extractor's own text under
-/// this body, as it did before a product's body could write it.
-pub static DEFAULT_BODY: LazyLock<RefusalBody> = LazyLock::new(|| {
-    Arc::new(|_uri, _ids, status, reason| (status, reason.to_owned()).into_response())
-});
 
 /// Marks a response a [`RefusalBody`] rendered as answering with its own
 /// status; without the mark the stack sets the status it refused with.
