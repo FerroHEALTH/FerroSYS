@@ -20,6 +20,13 @@
 //! at most [`FLOOR_RATIO`] times the floor; an optimized build also holds
 //! it to [`CEILING`], since unoptimized hyper and axum alone take about as
 //! much (42 us against 27 us for the floor on an Apple M-series host).
+//!
+//! On a shared host the thread's CPU time also grows with what other work
+//! does to it (cache refills after a preemption, interrupts charged to the
+//! thread), and that only ever adds. Both arms are therefore measured in
+//! short batches interleaved in one window, in alternating order, and each
+//! arm's cost is its cheapest batch: a burst that lands on some batches of
+//! one arm leaves its cheapest batch where it was (#526).
 
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -42,13 +49,13 @@ use super::lines::capturing;
 use super::tracing_subscriber_shim::Capture;
 use super::{get_status, serving};
 
-/// The refusals measured in each of [`ROUNDS`], after [`WARMUP`] that are
-/// not.
-const REFUSALS: u32 = 1_000;
+/// The requests in one measured batch of either arm.
+const BATCH: u32 = 100;
 
-/// The rounds, each measuring the floor and then the refusals, so a drift
-/// of the host's speed reaches both alike.
-const ROUNDS: u32 = 4;
+/// The batches of each arm, interleaved with the other arm's and
+/// alternating which goes first, so a drift of the host's speed reaches
+/// both alike.
+const BATCHES: u32 = 40;
 
 /// The refusals sent before the measure, so first-use costs stay out of it.
 const WARMUP: u32 = 500;
@@ -288,10 +295,15 @@ async fn refusal_cost() {
     let mut bare = connect(server.floor).await;
     cpu_of(&server, &mut client, "/fhir/Patient/7", WARMUP).await;
     cpu_of(&server, &mut bare, "/fhir/Patient/7", WARMUP).await;
-    let (mut floor, mut refused) = (Duration::ZERO, Duration::ZERO);
-    for _ in 0..ROUNDS {
-        floor += cpu_of(&server, &mut bare, "/fhir/Patient/7", REFUSALS).await;
-        refused += cpu_of(&server, &mut client, "/fhir/Patient/7", REFUSALS).await;
+    let (mut floor, mut refused) = (Duration::MAX, Duration::MAX);
+    for batch in 0..BATCHES {
+        if batch % 2 == 0 {
+            floor = floor.min(cpu_of(&server, &mut bare, "/fhir/Patient/7", BATCH).await);
+            refused = refused.min(cpu_of(&server, &mut client, "/fhir/Patient/7", BATCH).await);
+        } else {
+            refused = refused.min(cpu_of(&server, &mut client, "/fhir/Patient/7", BATCH).await);
+            floor = floor.min(cpu_of(&server, &mut bare, "/fhir/Patient/7", BATCH).await);
+        }
     }
     server.release.add_permits(1);
     let (status, _) = hold.await.expect("the held request ends");
@@ -300,7 +312,7 @@ async fn refusal_cost() {
     assert_eq!(StatusCode::OK, status, "a free slot serves again");
     drop((client, bare));
     server.stop();
-    let (floor, each) = (floor / (ROUNDS * REFUSALS), refused / (ROUNDS * REFUSALS));
+    let (floor, each) = (floor / BATCH, refused / BATCH);
     assert!(
         each <= floor * FLOOR_RATIO,
         "a refusal took {each:?} of server CPU, more than {FLOOR_RATIO} times the {floor:?} of a bare 503"
