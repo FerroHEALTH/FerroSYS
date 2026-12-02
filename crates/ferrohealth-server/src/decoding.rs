@@ -14,7 +14,6 @@
 //! which a body extractor answers `413`, and the rest is never decoded.
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use axum::BoxError;
 use axum::body::{Body, Bytes};
@@ -25,7 +24,7 @@ use tower::util::{MapRequest, MapResponse};
 use tower_http::body::UnsyncBoxBody;
 use tower_http::decompression::{DecompressionBody, RequestDecompression};
 
-use crate::edge::Watched;
+use crate::edge::{Marks, Watched};
 
 /// The codings the server decodes, as the `Accept-Encoding` of a `415`
 /// names them (RFC 7694 §3).
@@ -80,10 +79,9 @@ pub(crate) fn admit(headers: &mut HeaderMap) -> Result<bool, Unsupported> {
 pub(crate) struct Watch {
     /// The body limit, in decoded bytes.
     pub(crate) limit: usize,
-    /// Set once the decoded body passed the limit.
-    pub(crate) over: Arc<AtomicBool>,
-    /// Set once the stream failed to decode.
-    pub(crate) failed: Arc<AtomicBool>,
+    /// The request's marks, where the decoded body sets `over` once it
+    /// passed the limit and `failed` once the stream failed to decode.
+    pub(crate) marks: Arc<Marks>,
 }
 
 /// The layer that decodes an encoded body the edge admitted.

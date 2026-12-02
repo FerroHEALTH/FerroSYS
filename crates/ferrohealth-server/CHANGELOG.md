@@ -10,6 +10,15 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- The request-body watch behind the `408` and the body limit keeps every
+  mark of one request in one shared allocation (#524). A body of undeclared
+  length, or an encoded body with decoding on, cost one heap allocation per
+  mark and now costs one in all; a body of declared length still costs one
+  for its marks and one for its wrapper, since `axum::body::Body` does not
+  say whether its bytes are already in memory.
+
 ## [0.16.0] - 2026-12-02
 
 ### Fixed

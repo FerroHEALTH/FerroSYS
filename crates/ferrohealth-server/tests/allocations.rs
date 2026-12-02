@@ -7,12 +7,17 @@
 // the whole binary's allocator, so this test runs alone in its own binary.
 #![cfg(test)]
 
+use std::convert::Infallible;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
 use axum::Router;
-use axum::body::Body;
-use axum::routing::get;
+use axum::body::{Body, Bytes, HttpBody};
+use axum::routing::{get, post};
 use ferrohealth_health::lifecycle::Lifecycle;
 use ferrohealth_health::registry::Registry;
 use http::StatusCode;
+use hyper::body::{Frame, SizeHint};
 use tower::ServiceExt as _;
 
 use ferrohealth_server::health::Health;
@@ -69,5 +74,94 @@ fn one_admitted_request_allocates_no_more_than_the_ceiling() {
     assert!(
         allocations <= CEILING,
         "one request allocated {allocations} times, above the ceiling of {CEILING}"
+    );
+}
+
+/// A body of one frame that declares no upper bound, so the edge watches it
+/// against the limit unless the request declares its length.
+struct Unbounded(Option<Bytes>);
+
+impl HttpBody for Unbounded {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        Poll::Ready(self.0.take().map(|data| Ok(Frame::data(data))))
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        SizeHint::default()
+    }
+}
+
+/// The allocations of one `POST` of [`Unbounded`] that the handler reads
+/// whole, with a `Content-Length` when `declared`; the request is built
+/// outside the count.
+fn posted(runtime: &tokio::runtime::Runtime, app: &Router, declared: bool) -> u64 {
+    let request = || {
+        let builder = http::Request::builder()
+            .method("POST")
+            .uri("/ferrosys/sink");
+        let builder = if declared {
+            builder.header(http::header::CONTENT_LENGTH, "4")
+        } else {
+            builder
+        };
+        builder
+            .body(Body::new(Unbounded(Some(Bytes::from_static(b"body")))))
+            .expect("the request builds")
+    };
+    let send = |request: http::Request<Body>| async {
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("the request is served");
+        let status = response.status();
+        axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("the body");
+        status
+    };
+    assert_eq!(StatusCode::OK, runtime.block_on(send(request())));
+    let request = request();
+    let mut status = None;
+    let allocations =
+        allocation_counter::measure(|| status = Some(runtime.block_on(send(request)))).count_total;
+    assert_eq!(Some(StatusCode::OK), status);
+    allocations
+}
+
+#[test]
+fn a_body_watched_against_the_limit_costs_no_more_than_one_of_declared_length() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime");
+    let lifecycle = Lifecycle::default();
+    lifecycle.booted();
+    let section = ServerSection {
+        base_path: BasePath::new("/ferrosys").expect("a base path"),
+        ..ServerSection::default()
+    };
+    let product = Router::new().route(
+        "/sink",
+        post(|body: Bytes| async move { body.len().to_string() }),
+    );
+    let app = Stack::new(
+        product,
+        Health::new(Registry::default(), lifecycle),
+        &section,
+        StackPolicy::default(),
+    )
+    .into_router();
+    let declared = posted(&runtime, &app, true);
+    let watched = posted(&runtime, &app, false);
+    assert_eq!(
+        declared, watched,
+        "a body of undeclared length allocated {watched} times, one of declared length {declared}"
     );
 }
