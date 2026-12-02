@@ -418,13 +418,19 @@ impl serde::Serialize for Problem {
 
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        // NOTE: RFC 9457 §3.1.2, the response carries the same status as the member.
-        let mut response = (self.status(), self.to_json().to_string()).into_response();
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static(MEDIA_TYPE));
-        response
+        answer(self.status(), self.to_json().to_string().into_bytes())
     }
+}
+
+/// The problem details `body` as an `application/problem+json` answer of
+/// `status`.
+fn answer(status: StatusCode, body: Vec<u8>) -> Response {
+    // NOTE: RFC 9457 §3.1.2, the response carries the same status as the member.
+    let mut response = (status, body).into_response();
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(MEDIA_TYPE));
+    response
 }
 
 /// The refusal body that writes the stack's refusals (`408`, `413`, `429`,
@@ -435,12 +441,7 @@ impl IntoResponse for Problem {
 /// the status code, so they carry no type of a product's.
 #[must_use]
 pub fn refusal_body() -> RefusalBody {
-    Arc::new(|_uri, ids, status, reason| {
-        Problem::new(status)
-            .with_detail(reason)
-            .with_request_id(ids.server)
-            .into_response()
-    })
+    Arc::new(|_uri, ids, status, reason| about_blank(status, reason, ids.server))
 }
 
 /// The panic body that writes a panicked request as an `about:blank` `500`
@@ -448,12 +449,64 @@ pub fn refusal_body() -> RefusalBody {
 /// instance, never the panic's message.
 #[must_use]
 pub fn panic_body() -> PanicBody {
-    Arc::new(|_uri, ids| {
-        Problem::new(StatusCode::INTERNAL_SERVER_ERROR)
-            .with_detail(INTERNAL)
-            .with_request_id(ids.server)
-            .into_response()
-    })
+    Arc::new(|_uri, ids| about_blank(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL, ids.server))
+}
+
+/// The `about:blank` problem of `status` with `detail` and the request id as
+/// the instance, written straight into one buffer in the member order
+/// [`Problem::to_json`] renders, so a refusal past the overload bound builds
+/// no JSON tree.
+fn about_blank(status: StatusCode, detail: &str, request_id: &str) -> Response {
+    let mut body = Vec::with_capacity(160 + detail.len());
+    body.extend_from_slice(b"{\"detail\":");
+    json_string(&mut body, detail);
+    if let Ok(id) = uuid::Uuid::try_parse(request_id) {
+        body.extend_from_slice(b",\"instance\":\"");
+        body.extend_from_slice(
+            id.urn()
+                .encode_lower(&mut uuid::Uuid::encode_buffer())
+                .as_bytes(),
+        );
+        body.push(b'"');
+    }
+    body.extend_from_slice(b",\"status\":");
+    body.extend_from_slice(status.as_str().as_bytes());
+    if let Some(title) = status.canonical_reason() {
+        body.extend_from_slice(b",\"title\":");
+        json_string(&mut body, title);
+    }
+    body.extend_from_slice(b",\"type\":\"about:blank\"}");
+    answer(status, body)
+}
+
+/// Appends `text` to `body` as a JSON string, escaped as `serde_json`
+/// escapes it: the quotation mark, the reverse solidus and the control
+/// characters (RFC 8259 §7).
+fn json_string(body: &mut Vec<u8>, text: &str) {
+    body.push(b'"');
+    for byte in text.bytes() {
+        match byte {
+            b'"' => body.extend_from_slice(b"\\\""),
+            b'\\' => body.extend_from_slice(b"\\\\"),
+            b'\n' => body.extend_from_slice(b"\\n"),
+            b'\r' => body.extend_from_slice(b"\\r"),
+            b'\t' => body.extend_from_slice(b"\\t"),
+            0x08 => body.extend_from_slice(b"\\b"),
+            0x0c => body.extend_from_slice(b"\\f"),
+            0x00..=0x1f => {
+                body.extend_from_slice(b"\\u00");
+                for nibble in [byte >> 4, byte & 0x0f] {
+                    body.push(if nibble < 10 {
+                        b'0' + nibble
+                    } else {
+                        b'a' + nibble - 10
+                    });
+                }
+            }
+            _ => body.push(byte),
+        }
+    }
+    body.push(b'"');
 }
 
 #[cfg(test)]
@@ -625,6 +678,51 @@ mod tests {
         );
         let free_text = Problem::new(StatusCode::REQUEST_TIMEOUT).with_request_id("patient 12");
         assert_eq!(None, free_text.instance());
+    }
+
+    #[test]
+    fn the_stack_s_writer_writes_what_problem_writes() {
+        let id = "67e55044-10b1-426f-9247-bb680e5fe0c8";
+        for (status, detail, request_id) in [
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "the request took longer",
+                id,
+            ),
+            (
+                StatusCode::REQUEST_TIMEOUT,
+                "quote \" solidus \\ line\n tab\t bell\u{7} é",
+                id,
+            ),
+            (
+                StatusCode::from_u16(599).expect("a status"),
+                "no phrase",
+                "not a uuid",
+            ),
+        ] {
+            let fast = super::about_blank(status, detail, request_id);
+            let slow = Problem::new(status)
+                .with_detail(detail)
+                .with_request_id(request_id)
+                .into_response();
+            assert_eq!(slow.status(), fast.status());
+            assert_eq!(
+                slow.headers().get(header::CONTENT_TYPE),
+                fast.headers().get(header::CONTENT_TYPE)
+            );
+            assert_eq!(body_of(slow), body_of(fast), "{detail}");
+        }
+    }
+
+    /// The bytes of `response`'s body, which the writers hand over whole.
+    fn body_of(response: axum::response::Response) -> Vec<u8> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("a runtime");
+        runtime
+            .block_on(axum::body::to_bytes(response.into_body(), usize::MAX))
+            .expect("the body")
+            .to_vec()
     }
 
     #[test]
