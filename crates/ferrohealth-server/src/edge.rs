@@ -129,20 +129,28 @@ pub(crate) struct Edge<S> {
     inner: S,
 }
 
+/// What the watched bodies of one request mark for its answer, in the one
+/// allocation the request's watch costs.
+#[derive(Debug, Default)]
+pub(crate) struct Marks {
+    /// Set once a body with no declared length, or a decoded body, passed
+    /// the limit.
+    over: AtomicBool,
+    /// Set while the handler waits for request body bytes the client has
+    /// not sent yet.
+    waiting: AtomicBool,
+    /// Set once an encoded body failed to decode.
+    failed: AtomicBool,
+}
+
 /// What the answer to one request is written with.
 struct Answer {
     settings: Arc<Settings>,
     uri: Uri,
     id: RequestId,
     client: Option<HeaderValue>,
-    /// Set once a body with no declared length, or a decoded body, passed
-    /// the limit.
-    over_limit: Option<Arc<AtomicBool>>,
-    /// Set while the handler waits for request body bytes the client has
-    /// not sent yet.
-    arriving: Option<Arc<AtomicBool>>,
-    /// Set once an encoded body failed to decode.
-    failed: Option<Arc<AtomicBool>>,
+    /// The marks of the request's watched bodies, when any is watched.
+    marks: Option<Arc<Marks>>,
 }
 
 impl Answer {
@@ -173,15 +181,18 @@ impl Answer {
     /// (§15.6.4), since a handler that received its request may have acted
     /// on it and a `408` lets the client repeat the request.
     fn timed_out(&self) -> Response {
-        let arriving = self
-            .arriving
-            .as_ref()
-            .is_some_and(|flag| flag.load(Ordering::Relaxed));
-        if arriving {
+        if self.marked(|marks| &marks.waiting) {
             self.refusal(StatusCode::REQUEST_TIMEOUT, refusal::BODY_TIMEOUT)
         } else {
             self.refusal(StatusCode::SERVICE_UNAVAILABLE, refusal::TIMEOUT)
         }
+    }
+
+    /// Whether the request's watched bodies set the mark `mark` picks.
+    fn marked(&self, mark: impl FnOnce(&Marks) -> &AtomicBool) -> bool {
+        self.marks
+            .as_deref()
+            .is_some_and(|marks| mark(marks).load(Ordering::Relaxed))
     }
 
     /// A refusal of `status` for `reason` the stack writes itself.
@@ -243,49 +254,35 @@ where
         } else {
             Ok(false)
         };
-        let decoded = if coding.as_ref().is_ok_and(|encoded| *encoded) {
-            let watch = Watch {
-                limit,
-                over: Arc::new(AtomicBool::new(false)),
-                failed: Arc::new(AtomicBool::new(false)),
-            };
-            request.extensions_mut().insert(watch.clone());
-            Some(watch)
-        } else {
-            None
-        };
-        let over_limit = match declared {
-            Some(_) => None,
-            None if request
+        let encoded = coding.as_ref().is_ok_and(|encoded| *encoded);
+        let counted = declared.is_none()
+            && request
                 .body()
                 .size_hint()
                 .upper()
-                .is_some_and(|upper| upper <= watched_limit) =>
-            {
-                None
+                .is_none_or(|upper| upper > watched_limit);
+        let arriving = !request.body().is_end_stream();
+        let marks = (encoded || counted || arriving).then(|| Arc::new(Marks::default()));
+        if let Some(marks) = &marks {
+            if encoded {
+                request.extensions_mut().insert(Watch {
+                    limit,
+                    marks: Arc::clone(marks),
+                });
             }
-            None => Some(decoded.as_ref().map_or_else(
-                || Arc::new(AtomicBool::new(false)),
-                |watch| Arc::clone(&watch.over),
-            )),
-        };
-        let arriving = (!request.body().is_end_stream()).then(|| Arc::new(AtomicBool::new(false)));
-        if over_limit.is_some() || arriving.is_some() {
-            let over = over_limit.clone();
-            let waiting = arriving.clone();
-            request =
-                request.map(|body| Body::new(Watched::new(body, watched_limit, over, waiting)));
+            if counted || arriving {
+                let limit = counted.then_some(watched_limit);
+                let marks = Arc::clone(marks);
+                request =
+                    request.map(|body| Body::new(Watched::wire(body, limit, arriving, marks)));
+            }
         }
-        let over_limit =
-            over_limit.or_else(|| decoded.as_ref().map(|watch| Arc::clone(&watch.over)));
         let answer = Answer {
             settings: Arc::clone(&self.settings),
             uri: request.uri().clone(),
             id,
             client,
-            over_limit,
-            arriving,
-            failed: decoded.map(|watch| watch.failed),
+            marks,
         };
         if coding.is_err() {
             return EdgeFuture {
@@ -410,16 +407,14 @@ where
 /// `400` raised once an encoded body failed to decode, are written in the
 /// product's shape, and any other is the handler's own.
 fn answered(answer: &Answer, response: Response) -> Response {
-    let reason = refusal::reason(&response).or_else(|| {
-        let marked = |flag: &Option<Arc<AtomicBool>>| {
-            flag.as_ref()
-                .is_some_and(|flag| flag.load(Ordering::Relaxed))
-        };
-        match response.status() {
-            StatusCode::PAYLOAD_TOO_LARGE if marked(&answer.over_limit) => Some(refusal::TOO_LARGE),
-            StatusCode::BAD_REQUEST if marked(&answer.failed) => Some(refusal::UNDECODABLE),
-            _ => None,
+    let reason = refusal::reason(&response).or_else(|| match response.status() {
+        StatusCode::PAYLOAD_TOO_LARGE if answer.marked(|marks| &marks.over) => {
+            Some(refusal::TOO_LARGE)
         }
+        StatusCode::BAD_REQUEST if answer.marked(|marks| &marks.failed) => {
+            Some(refusal::UNDECODABLE)
+        }
+        _ => None,
     });
     match reason {
         Some(reason) => refusal::rewrite(
@@ -446,30 +441,30 @@ pin_project_lite::pin_project! {
         #[pin]
         inner: B,
         seen: u64,
-        limit: u64,
-        over: Option<Arc<AtomicBool>>,
-        waiting: Option<Arc<AtomicBool>>,
-        failed: Option<Arc<AtomicBool>>,
+        // The bytes past which `over` is marked, when this body counts them.
+        limit: Option<u64>,
+        // Whether `waiting` follows this body's reader.
+        waits: bool,
+        // Whether this is a decoded body, which marks `failed` and ends at
+        // its first error.
+        decoded: bool,
+        marks: Arc<Marks>,
         ended: bool,
     }
 }
 
 impl<B> Watched<B> {
-    /// Watches `inner` against `limit` bytes, marking `over`, and marking
-    /// `waiting` while its reader waits.
-    fn new(
-        inner: B,
-        limit: u64,
-        over: Option<Arc<AtomicBool>>,
-        waiting: Option<Arc<AtomicBool>>,
-    ) -> Self {
+    /// Watches the wire body `inner`, counting it against `limit` when
+    /// there is one, and marking `waiting` while its reader waits when
+    /// `waits`.
+    fn wire(inner: B, limit: Option<u64>, waits: bool, marks: Arc<Marks>) -> Self {
         Self {
             inner,
             seen: 0,
             limit,
-            over,
-            waiting,
-            failed: None,
+            waits,
+            decoded: false,
+            marks,
             ended: false,
         }
     }
@@ -477,13 +472,13 @@ impl<B> Watched<B> {
     /// Watches the decoded body `inner` for the edge's `watch`.
     pub(crate) fn decoded(inner: B, watch: Watch) -> Self {
         Self {
-            failed: Some(watch.failed),
-            ..Self::new(
-                inner,
-                u64::try_from(watch.limit).unwrap_or(u64::MAX),
-                Some(watch.over),
-                None,
-            )
+            inner,
+            seen: 0,
+            limit: Some(u64::try_from(watch.limit).unwrap_or(u64::MAX)),
+            waits: false,
+            decoded: true,
+            marks: watch.marks,
+            ended: false,
         }
     }
 }
@@ -505,8 +500,10 @@ where
             return Poll::Ready(None);
         }
         let polled = this.inner.poll_frame(cx);
-        if let Some(waiting) = this.waiting {
-            waiting.store(polled.is_pending(), Ordering::Relaxed);
+        if *this.waits {
+            this.marks
+                .waiting
+                .store(polled.is_pending(), Ordering::Relaxed);
         }
         let polled = match std::task::ready!(polled) {
             Some(Ok(frame)) => Some(Ok(frame)),
@@ -519,29 +516,23 @@ where
                     *this.seen = this
                         .seen
                         .saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
-                    if *this.seen > *this.limit
-                        && let Some(over) = this.over
-                    {
-                        over.store(true, Ordering::Relaxed);
+                    if this.limit.is_some_and(|limit| *this.seen > limit) {
+                        this.marks.over.store(true, Ordering::Relaxed);
                     }
                 }
             }
-            Some(Err(error)) => {
-                if let Some(failed) = this.failed {
-                    *this.ended = true;
-                    // NOTE: no specification governs this: our own design; the decoder hands
-                    // back the wire limit's error as it is, so both limits read as one `413`.
-                    let mark = if error.is::<LengthLimitError>() {
-                        this.over.as_deref()
-                    } else {
-                        Some(&**failed)
-                    };
-                    if let Some(mark) = mark {
-                        mark.store(true, Ordering::Relaxed);
-                    }
-                }
+            Some(Err(error)) if *this.decoded => {
+                *this.ended = true;
+                // NOTE: no specification governs this: our own design; the decoder hands
+                // back the wire limit's error as it is, so both limits read as one `413`.
+                let mark = if error.is::<LengthLimitError>() {
+                    &this.marks.over
+                } else {
+                    &this.marks.failed
+                };
+                mark.store(true, Ordering::Relaxed);
             }
-            None => {}
+            Some(Err(_)) | None => {}
         }
         Poll::Ready(polled)
     }
