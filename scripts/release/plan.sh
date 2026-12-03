@@ -17,7 +17,8 @@
 #       release notes to <file> (default release-notes.md). A failing check is
 #       named and the list goes on, so one run reports every finding; checks
 #       that read the notes are skipped when the notes could not be composed.
-#       Exit 1 when any check failed.
+#       Each check prints the seconds it took, and the run ends with the
+#       time of every check. Exit 1 when any check failed.
 #   plan.sh prev-tag <tag>
 #       Prints the release tag of the same crate before <tag> by version
 #       order, read from `git ls-remote` of origin: a pushed tag counts
@@ -326,8 +327,8 @@ checks() {
   CRATE="$(crate_of "$TAG")"
   CHANGELOG="$(changelog_of "$TAG")"
   NOTES="$2"
-  local fn title notes_ok=1 rc
-  local -a failed=()
+  local fn title notes_ok=1 rc started took
+  local -a failed=() timings=()
   while read -r fn title; do
     if [[ "$fn" == check_notes_content && "$notes_ok" -eq 0 ]]; then
       echo "skipped: $title (no notes were composed)"
@@ -335,6 +336,7 @@ checks() {
       continue
     fi
     if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then echo "::group::$title"; else echo "-- $title"; fi
+    started="$SECONDS"
     set +e
     (
       set -e
@@ -342,6 +344,9 @@ checks() {
     )
     rc=$?
     set -e
+    took=$((SECONDS - started))
+    echo "took ${took}s: $title"
+    timings+=("$(printf '%6ss  %s' "$took" "$title")")
     [[ "${GITHUB_ACTIONS:-}" != "true" ]] || echo "::endgroup::"
     if [[ "$rc" -ne 0 ]]; then
       echo "::error::plan: refused: $title" >&2
@@ -349,6 +354,8 @@ checks() {
       [[ "$fn" != check_notes ]] || notes_ok=0
     fi
   done < <(list)
+  echo "plan: time per check for $TAG:"
+  printf '%s\n' ${timings[@]+"${timings[@]}"}
   if [[ "${#failed[@]}" -gt 0 ]]; then
     echo "plan: ${#failed[@]} check(s) refused $TAG:" >&2
     printf '  %s\n' ${failed[@]+"${failed[@]}"} >&2

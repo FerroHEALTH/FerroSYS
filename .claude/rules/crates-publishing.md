@@ -44,8 +44,9 @@ runs it at the version pinned in `docs/VERSIONS.md`, twice per crate: on the
 tool's default feature heuristic, and with `--only-explicit-features`, the
 API a product built with `default-features = false` compiles against (the
 tool's README lists a break that exists only when a subset of the features
-is active among what one pass does not catch). Either pass failing fails
-the crate, and a judge that could not build is named apart from a break.
+is active among what one pass does not catch). A crate that declares no
+feature builds the same API in both, so it is judged once. Either pass
+failing fails the crate, and a judge that could not build is named apart from a break.
 It runs:
 
 - on every pull request whenever the change reaches a crate, over every
