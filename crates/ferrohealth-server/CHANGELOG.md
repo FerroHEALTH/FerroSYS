@@ -10,6 +10,8 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-03
+
 ### Changed
 
 - The request-body watch behind the `408` and the body limit keeps every
@@ -932,7 +934,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.1...HEAD
+[0.16.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.0...ferrohealth-server-v0.16.1
 [0.16.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.15.0...ferrohealth-server-v0.16.0
 [0.15.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.14.1...ferrohealth-server-v0.15.0
 [0.14.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.14.0...ferrohealth-server-v0.14.1
