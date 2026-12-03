@@ -4,6 +4,7 @@
 //! The tests of serving and the drain, one child per subject, and the
 //! listeners, certificates and requests every one of them shares.
 
+mod body_watch;
 mod connection;
 mod drain;
 mod tls;

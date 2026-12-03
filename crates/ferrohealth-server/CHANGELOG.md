@@ -15,9 +15,16 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 - The request-body watch behind the `408` and the body limit keeps every
   mark of one request in one shared allocation (#524). A body of undeclared
   length, or an encoded body with decoding on, cost one heap allocation per
-  mark and now costs one in all; a body of declared length still costs one
-  for its marks and one for its wrapper, since `axum::body::Body` does not
-  say whether its bytes are already in memory.
+  mark and now costs one in all.
+- A request body that arrives over the stack's own listener is watched by
+  the connection, which already keeps the body's marks, so its watch costs
+  one allocation, the extension that hands the marks to the edge, where it
+  cost two (#524). A body that did not arrive over a connection and whose
+  exact length is known, such as a `Full` or an `axum::body::Body::from`
+  of bytes, is in memory and is not watched at all, so it costs nothing
+  where it cost two. Such a body never waits on a client, so it can only be
+  answered `503` at the timeout; a body served through the listener is
+  answered `408` while it is still arriving, as before.
 
 ## [0.16.0] - 2026-12-02
 

@@ -165,3 +165,74 @@ fn a_body_watched_against_the_limit_costs_no_more_than_one_of_declared_length() 
         "a body of undeclared length allocated {watched} times, one of declared length {declared}"
     );
 }
+
+/// Reads `body` frame by frame and answers its length, allocating for
+/// nothing but the answer, so a body of bytes costs what an ended one does.
+async fn count(mut body: Body) -> String {
+    let mut length = 0;
+    while let Some(Ok(frame)) = http_body_util::BodyExt::frame(&mut body).await {
+        length += frame.data_ref().map_or(0, Bytes::len);
+    }
+    length.to_string()
+}
+
+/// The allocations of one `POST` of the buffered `body`, with its
+/// `Content-Length`, that the handler reads whole; the request is built
+/// outside the count.
+fn buffered(runtime: &tokio::runtime::Runtime, app: &Router, body: &'static [u8]) -> u64 {
+    let request = || {
+        http::Request::builder()
+            .method("POST")
+            .uri("/ferrosys/sink")
+            .header(http::header::CONTENT_LENGTH, body.len().to_string())
+            .body(Body::from(Bytes::from_static(body)))
+            .expect("the request builds")
+    };
+    let send = |request: http::Request<Body>| async {
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("the request is served");
+        let status = response.status();
+        axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("the body");
+        status
+    };
+    assert_eq!(StatusCode::OK, runtime.block_on(send(request())));
+    let request = request();
+    let mut status = None;
+    let allocations =
+        allocation_counter::measure(|| status = Some(runtime.block_on(send(request)))).count_total;
+    assert_eq!(Some(StatusCode::OK), status);
+    allocations
+}
+
+#[test]
+fn a_body_already_in_memory_costs_the_watch_nothing() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime");
+    let lifecycle = Lifecycle::default();
+    lifecycle.booted();
+    let section = ServerSection {
+        base_path: BasePath::new("/ferrosys").expect("a base path"),
+        ..ServerSection::default()
+    };
+    let product = Router::new().route("/sink", post(count));
+    let app = Stack::new(
+        product,
+        Health::new(Registry::default(), lifecycle),
+        &section,
+        StackPolicy::default(),
+    )
+    .into_router();
+    let ended = buffered(&runtime, &app, b"");
+    let in_memory = buffered(&runtime, &app, b"body");
+    assert_eq!(
+        ended, in_memory,
+        "a body in memory allocated {in_memory} times, an ended one {ended}"
+    );
+}
