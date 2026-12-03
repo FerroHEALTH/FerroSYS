@@ -28,6 +28,11 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   and the check's rule names it. Every interval open above (its upper rank
   past the slowest sample) is a warning, and `quantile::open_above` reports
   it (#522).
+- A window's steadiness takes no bound from the upper end of a half's
+  interval that is open above: the ratio's lower bound is then 0, or its
+  upper bound unknown (`steadiness::Ratio::high` is an `Option`), so a
+  short window's p95 can no longer refuse the window on its slowest sample
+  (#531).
 
 ## [0.25.0] - 2026-12-02
 
