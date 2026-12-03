@@ -102,7 +102,9 @@ milestone set and its crates.io name reserved, which needs the owner.
   dependency edges).
 - `scripts/checks/`: the committed guards (comment style, licence headers,
   `TODO(#N)` issues, the changelog structure and Security rules, the crate
-  version rule, the advisory exceptions, `post-quantum.sh`, which holds
+  version rule, the advisory exceptions, `deny-fetch.sh`, the one fetch
+  with a bounded retry that cargo-deny reads offline after it,
+  `post-quantum.sh`, which holds
   `conformance/post-quantum.tsv`, the table of `docs/post-quantum.md` and the
   README badge under `conformance/badges/` to each other through the badge
   helper vendored from FerroSMART in `badge-logos/`, and

@@ -23,6 +23,8 @@
 #
 # Usage: scripts/checks/advisory-exceptions.sh   (no arguments)
 # VEX_DIR names the VEX directory the refusal points at (default security/vex).
+# DENY_OFFLINE=1 reads what scripts/checks/deny-fetch.sh fetched and fetches
+# nothing (cargo-deny `--offline`), as CI runs it.
 set -euo pipefail
 
 # shellcheck source=scripts/lib/guard-args.sh
@@ -41,8 +43,10 @@ cargo deny --version >/dev/null 2>&1 || {
 # `--format json` writes one JSON object per diagnostic plus a final summary
 # object. Non-JSON lines (a cargo file-lock notice, a database fetch message) are
 # filtered out rather than fed to jq, which would abort on them.
+offline=()
+[[ "${DENY_OFFLINE:-}" != "1" ]] || offline=(--offline)
 set +e
-report="$(cargo deny --format json check -D advisory-not-detected --show-stats advisories 2>&1)"
+report="$(cargo deny ${offline[@]+"${offline[@]}"} --format json check -D advisory-not-detected --show-stats advisories 2>&1)"
 set -e
 json="$(printf '%s\n' "$report" | grep '^{' || true)"
 

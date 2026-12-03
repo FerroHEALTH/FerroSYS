@@ -246,14 +246,23 @@ jobs:
       - name: public dependencies
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
         run: bash scripts/checks/public-surface.sh
-      - name: cargo-deny
+      # One fetch with a bounded retry, so a refused clone of the RustSec
+      # database fails here by name; the two checks after it read that copy
+      # offline and are skipped when it failed, never run on a missing one.
+      - name: Fetch the RustSec advisory database
+        id: deny-fetch
         if: ${{ !cancelled() }}
-        run: cargo deny check
+        run: bash scripts/checks/deny-fetch.sh
+      - name: cargo-deny
+        if: ${{ !cancelled() && steps.deny-fetch.outcome == 'success' }}
+        run: cargo deny --offline check
       # An `ignore` entry that outlived its finding: cargo-deny reports it as a
       # warning, so the step above stays green on one; this promotes it to an
       # error. Here because cargo-deny and the toolchain are installed.
       - name: No exception for an advisory that no longer fires
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.deny-fetch.outcome == 'success' }}
+        env:
+          DENY_OFFLINE: "1"
         run: bash scripts/checks/advisory-exceptions.sh
       # A VEX statement whose argument names the wrong dependency path reads
       # as true; this compares each path with the graph cargo resolves.
