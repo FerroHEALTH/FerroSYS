@@ -396,7 +396,19 @@ ferrohealth-perf ab --plan perf/plan.toml \
    ratio is worse than the larger of the plan's `[tolerance]` and that
    floor, and it fails only when the head also breaches against the base
    in most of the pairs, so a stall in one phase clears and a regression,
-   which repeats, fails.
+   which repeats, fails. A latency quantile breaches in a pair only when
+   the head's 95 % interval lies wholly above the base's, scaled by that
+   limit: the head's lower bound over the base's upper bound is past it.
+   Two 95 % intervals that do not overlap show a difference at the 5 %
+   level or stronger (Schenker and Gentleman, "On Judging the Significance
+   of Differences by Examining the Overlap Between Confidence Intervals",
+   The American Statistician 55(3), 2001); a pair whose point estimates
+   differ while the intervals overlap shows no breach, and the check's rule
+   names those pairs. An interval is open above when its upper rank lies
+   past the slowest sample (a p99 over fewer than about 1,000 samples a
+   window): its upper bound is then that one sample. A base interval open
+   above shows no breach in its pair, and every open interval is a warning
+   that asks for a longer phase.
 4. **What cannot be judged.** A pair cannot be judged when a phase of it
    stalled or its generator lagged past the bound, or when the comparison
    moved within the window: in some group, the head's second half over its
