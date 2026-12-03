@@ -286,7 +286,7 @@ impl LoadReport {
         let mut groups = BTreeMap::new();
         for (name, group) in &self.groups {
             let (first, second) = group.halves()?;
-            let ratio = |name| Ratio::of(&quantile(&first, name), &quantile(&second, name));
+            let ratio = |name| Ratio::of(&first, &second, name);
             groups.insert(
                 name.clone(),
                 GroupSteadiness {

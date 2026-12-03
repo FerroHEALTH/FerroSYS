@@ -438,7 +438,10 @@ fn ratios(group: &GroupSteadiness) -> String {
     let one = |r: Option<Ratio>| {
         r.map_or_else(
             || "none".to_owned(),
-            |r| format!("{:.2} ({:.2} to {:.2})", r.value, r.low, r.high),
+            |r| match r.high {
+                Some(high) => format!("{:.2} ({:.2} to {high:.2})", r.value, r.low),
+                None => format!("{:.2} ({:.2} to unbounded)", r.value, r.low),
+            },
         )
     };
     format!("{} and {}", one(group.p50), one(group.p95))

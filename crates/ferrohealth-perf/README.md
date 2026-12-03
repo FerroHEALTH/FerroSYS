@@ -45,7 +45,10 @@ baseline the product committed.
    intervals bound it to. A group whose interval lies wholly outside 0.8 to
    1.25 makes the run not steady, and it cannot be judged. A ratio wider
    than that band says nothing, so the run is steady only when no group
-   refuses and a group carrying the most samples is judged steady. Each
+   refuses and a group carrying the most samples is judged steady. A half
+   whose interval is open above (its upper rank past its slowest sample)
+   gives the ratio no bound from that end, so it cannot refuse the run on
+   its own. Each
    group is held to the band on its own, so a plan's weights cannot decide
    it: the median of an even mix of fast and slow groups falls between them
    and moves from half to half while each group holds steady.
