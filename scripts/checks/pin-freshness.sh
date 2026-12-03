@@ -102,18 +102,22 @@ newest_release() {
 # #921), and a digest-pinned tool image against the newest release of the
 # project that publishes it. Sets stale and unreadable.
 tools_check() {
-  local tool pinned commit files manifest image repo tag newest line f
+  local tool pinned commit files manifest code image repo tag newest line f
   local -a scanned=()
   while IFS= read -r f; do scanned+=("$f"); done < <(tool_files)
   while IFS=$'\t' read -r tool pinned commit files; do
     [[ -n "$tool" ]] || continue
-    if ! manifest="$(curl --proto '=https' --tlsv1.2 -fsS \
-      "https://raw.githubusercontent.com/taiki-e/install-action/$commit/manifests/$tool.json" 2>&1)"; then
-      printf 'UNREADABLE %s: could not read its manifest at taiki-e/install-action@%s (%s)\n' "$tool" "$commit" "$manifest"
-      unreadable=1
-      continue
-    fi
-    line="$(manifest_verdict "$tool" "$pinned" "$commit" "$files" <<< "$manifest")"
+    manifest="$(mktemp)"
+    code="$(curl --proto '=https' --tlsv1.2 -sS -o "$manifest" -w '%{http_code}' \
+      "https://raw.githubusercontent.com/taiki-e/install-action/$commit/manifests/$tool.json" 2>&1)" || true
+    case "$code" in
+      200) line="$(manifest_verdict "$tool" "$pinned" "$commit" "$files" < "$manifest")" ;;
+      # NOTE: install-action README, "Supported tools": a tool without a manifest installs through the fallback.
+      404) line="$(printf 'STALE      %s: pinned %s, but taiki-e/install-action@%s has no manifest for it, so the action installs it through its cargo-binstall fallback (%s)' \
+        "$tool" "$pinned" "$commit" "$files")" ;;
+      *) line="$(printf 'UNREADABLE %s: could not read its manifest at taiki-e/install-action@%s (%s)' "$tool" "$commit" "$code")" ;;
+    esac
+    rm "$manifest"
     printf '%s\n' "$line"
     case "$line" in
       STALE*) stale=1 ;;
