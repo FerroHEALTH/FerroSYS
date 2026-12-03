@@ -118,12 +118,13 @@ fn rank_of(n: u64, hundredths: u64) -> u64 {
     u64::try_from(rank).unwrap_or(n).clamp(1, n.max(1))
 }
 
-/// The interval ranks of quantile `hundredths` over `n` samples.
+/// The interval ranks of quantile `hundredths` over `n` samples, before
+/// they are held to 1 to `n`.
 #[expect(
     clippy::integer_division,
     reason = "the lower rank is the floor of the scaled bound"
 )]
-fn interval_ranks(n: u64, hundredths: u64) -> (u64, u64) {
+fn raw_interval_ranks(n: u64, hundredths: u64) -> (u128, u128) {
     const SCALE: u128 = 1_000_000;
     let (n, h) = (u128::from(n), u128::from(hundredths));
     // Everything is scaled by 100 · SCALE: the centre n·h/100 becomes
@@ -133,10 +134,25 @@ fn interval_ranks(n: u64, hundredths: u64) -> (u64, u64) {
     let root = (n * h * (100 - h.min(100)) * SCALE * SCALE).isqrt();
     let spread = (196 * root).div_ceil(100);
     let unit = 100 * SCALE;
-    let low = centre.saturating_sub(spread) / unit;
-    let high = (centre + spread).div_ceil(unit);
-    let clamp = |rank: u128| u64::try_from(rank.clamp(1, n.max(1))).unwrap_or(u64::MAX);
+    (
+        centre.saturating_sub(spread) / unit,
+        (centre + spread).div_ceil(unit),
+    )
+}
+
+/// The interval ranks of quantile `hundredths` over `n` samples.
+fn interval_ranks(n: u64, hundredths: u64) -> (u64, u64) {
+    let (low, high) = raw_interval_ranks(n, hundredths);
+    let clamp = |rank: u128| u64::try_from(rank.clamp(1, u128::from(n.max(1)))).unwrap_or(u64::MAX);
     (clamp(low), clamp(high))
+}
+
+/// Whether the 95 % interval of quantile `name` over `samples` samples is
+/// open above: its upper rank lies past the slowest sample, so the
+/// reported upper bound is that sample and the true bound is not known.
+#[must_use]
+pub fn open_above(samples: u64, name: QuantileName) -> bool {
+    raw_interval_ranks(samples, name.hundredths()).1 > u128::from(samples)
 }
 
 /// The value of the sample of rank `rank`, from one, as the highest value
@@ -246,6 +262,20 @@ mod tests {
         assert_eq!((4_936, 4_950, 4_964), (low_rank, rank, high_rank));
         assert!(low_ms <= value_ms && value_ms <= high_ms, "ordered");
         assert!((value_ms - 49.5).abs() < 0.05, "{value_ms}");
+    }
+
+    #[test]
+    fn an_interval_is_open_above_when_its_upper_rank_passes_the_samples() {
+        // n = 333: 1.96 · √(333 · 0.99 · 0.01) is 3.56, so the upper rank
+        // is ⌈329.67 + 3.56⌉ = 334.
+        assert_eq!(334, raw_interval_ranks(333, 99).1);
+        assert!(open_above(333, QuantileName::P99), "p99 over 333");
+        assert!(open_above(100, QuantileName::P99), "p99 at its minimum");
+        assert!(open_above(2, QuantileName::P50), "p50 at its minimum");
+        // n = 1,000: ⌈990 + 6.17⌉ = 997.
+        assert!(!open_above(1_000, QuantileName::P99), "p99 over 1,000");
+        assert!(!open_above(5_000, QuantileName::P99), "p99 over 5,000");
+        assert!(!open_above(333, QuantileName::P50), "p50 over 333");
     }
 
     #[test]

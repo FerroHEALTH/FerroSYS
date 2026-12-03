@@ -8,17 +8,17 @@ use std::collections::BTreeMap;
 
 use crate::baseline::across;
 use crate::compare::{Check, Findings, Limit, Verdict, add_failures, lag_problem, unsteady};
-use crate::metric::{self, Metric};
+use crate::metric::{self, Interval, Metric};
 use crate::report::ReportError;
 
 use super::{AbReport, Arm, Pair};
 
+/// The metrics of one phase, with the interval of each latency quantile.
+type PhaseMetrics = (BTreeMap<Metric, f64>, BTreeMap<Metric, Interval>);
+
 /// The metrics of every phase of `arm` that did not stall, and of each
 /// pair, `None` for an arm whose phase stalled.
-type Measured = (
-    Vec<BTreeMap<Metric, f64>>,
-    Vec<Option<BTreeMap<Metric, f64>>>,
-);
+type Measured = (Vec<BTreeMap<Metric, f64>>, Vec<Option<PhaseMetrics>>);
 
 fn measured(pairs: &[&Pair], arm: Arm) -> Result<Measured, ReportError> {
     let mut phases = Vec::new();
@@ -29,11 +29,50 @@ fn measured(pairs: &[&Pair], arm: Arm) -> Result<Measured, ReportError> {
             by_pair.push(None);
         } else {
             let metrics = metric::of(phase)?;
+            let intervals = metric::latencies(phase)?
+                .into_iter()
+                .map(|(metric, (_, interval))| (metric, interval))
+                .collect();
             phases.push(metrics.clone());
-            by_pair.push(Some(metrics));
+            by_pair.push(Some((metrics, intervals)));
         }
     }
     Ok((phases, by_pair))
+}
+
+/// What one pair shows of a metric.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shows {
+    /// The head is worse than the base by more than the limit.
+    Breach,
+    /// The head's point estimate is worse by more than the limit, while
+    /// the two 95 % intervals, scaled by it, overlap.
+    Overlap,
+    /// The base's interval is open above, so its upper bound is not known
+    /// and no head can be shown above it.
+    OpenBase,
+    /// The head is within the limit.
+    Within,
+}
+
+/// What a pair shows of a metric measured at `base` and `head`, with each
+/// arm's interval when the metric is a latency quantile. A latency
+/// quantile breaches only when the head's interval lies wholly above the
+/// base's scaled by the limit.
+// NOTE: Schenker and Gentleman, The American Statistician 55(3), 2001: two 95 % intervals that do not overlap show a difference at the 5 % level or stronger.
+pub(crate) fn shows(
+    limit: &Limit,
+    (base, base_interval): (f64, Option<Interval>),
+    (head, head_interval): (f64, Option<Interval>),
+) -> Shows {
+    if !limit.breached(base, head) {
+        return Shows::Within;
+    }
+    match (base_interval, head_interval) {
+        (Some(base), Some(_)) if base.open_above => Shows::OpenBase,
+        (Some(base), Some(head)) if !limit.breached(base.high_ms, head.low_ms) => Shows::Overlap,
+        _ => Shows::Breach,
+    }
 }
 
 /// Judges `report`: the head's idle limits, the requests the head answered
@@ -62,7 +101,7 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
             ));
             continue;
         };
-        let at = |phase: &Option<BTreeMap<Metric, f64>>| phase.as_ref()?.get(metric).copied();
+        let at = |phase: &Option<PhaseMetrics>| phase.as_ref()?.0.get(metric).copied();
         let ratios: Vec<BTreeMap<Metric, f64>> = base_pairs
             .iter()
             .zip(&head_pairs)
@@ -78,13 +117,11 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
             .max(noise(&ratio_noise));
         let tolerance = report.tolerance.of(metric.kind());
         let limit = Limit::new(metric.kind(), tolerance, floor);
-        let (mut runs, mut breached) = (0_u32, 0_u32);
-        for (b, h) in base_pairs.iter().zip(&head_pairs) {
-            if let (Some(b), Some(h)) = (at(b), at(h)) {
-                runs = runs.saturating_add(1);
-                breached = breached.saturating_add(u32::from(limit.breached(b, h)));
-            }
-        }
+        let Tally {
+            runs,
+            breached,
+            unshown,
+        } = tally(metric, &limit, &base_pairs, &head_pairs, &mut warnings);
         let ratio = pair_ratio
             .get(metric)
             .copied()
@@ -97,7 +134,7 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
             reference,
             threshold: limit.threshold(reference),
             rule: format!(
-                "{}; breached in {breached} of {runs} pairs",
+                "{}; breached in {breached} of {runs} pairs{unshown}",
                 limit.rule("the base")
             ),
             passed,
@@ -135,6 +172,82 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
         warnings,
     }
     .verdict(failures))
+}
+
+/// The pairs of one metric: those judged, those that breached, and the
+/// rule's note on those worse on the point estimate that showed no breach.
+struct Tally {
+    runs: u32,
+    breached: u32,
+    unshown: String,
+}
+
+/// Counts what each pair shows of `metric` against `limit`, and warns of
+/// every interval open above.
+fn tally(
+    metric: &Metric,
+    limit: &Limit,
+    base_pairs: &[Option<PhaseMetrics>],
+    head_pairs: &[Option<PhaseMetrics>],
+    warnings: &mut Vec<String>,
+) -> Tally {
+    let at = |phase: &Option<PhaseMetrics>| phase.as_ref()?.0.get(metric).copied();
+    let interval = |phase: &Option<PhaseMetrics>| phase.as_ref()?.1.get(metric).copied();
+    let (mut runs, mut breached) = (0_u32, 0_u32);
+    let mut unshown = BTreeMap::<&str, Vec<usize>>::new();
+    let mut open = BTreeMap::<Arm, Vec<usize>>::new();
+    for (index, (bp, hp)) in base_pairs.iter().zip(head_pairs).enumerate() {
+        let (Some(b), Some(h)) = (at(bp), at(hp)) else {
+            continue;
+        };
+        let number = index.saturating_add(1);
+        runs = runs.saturating_add(1);
+        for (arm, phase) in [(Arm::Base, bp), (Arm::Head, hp)] {
+            if interval(phase).is_some_and(|i| i.open_above) {
+                open.entry(arm).or_default().push(number);
+            }
+        }
+        let why = match shows(limit, (b, interval(bp)), (h, interval(hp))) {
+            Shows::Breach => {
+                breached = breached.saturating_add(1);
+                continue;
+            }
+            Shows::Within => continue,
+            Shows::Overlap => "their intervals overlap",
+            Shows::OpenBase => "the base's interval is open above",
+        };
+        unshown.entry(why).or_default().push(number);
+    }
+    for (arm, numbers) in &open {
+        warnings.push(format!(
+            "{metric}: the {arm}'s 95 % interval is open above in pair(s) {}: its upper rank \
+             lies past the slowest sample, so that sample decides the quantile; run the phase \
+             longer for a closed interval",
+            list(numbers)
+        ));
+    }
+    let mut note = String::new();
+    for (why, numbers) in &unshown {
+        note.push_str("; worse on the point estimate in pair(s) ");
+        note.push_str(&list(numbers));
+        note.push_str(" where ");
+        note.push_str(why);
+        note.push_str(", which show no breach");
+    }
+    Tally {
+        runs,
+        breached,
+        unshown: note,
+    }
+}
+
+/// Pair numbers as a reader lists them.
+fn list(numbers: &[usize]) -> String {
+    numbers
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Why `pair` cannot be judged, each problem with the arm whose phase it

@@ -19,6 +19,16 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   CLI, its flags and its report are unchanged; a consumer of the library
   moves to `ferrohealth-server` 0.16 with it.
 
+### Fixed
+
+- `ab` counts a latency quantile as breached in a pair only when the
+  head's 95 % interval lies wholly above the base's, scaled by the
+  tolerance and the noise floor; a pair worse on the point estimate whose
+  intervals overlap, or whose base interval is open above, shows no breach
+  and the check's rule names it. Every interval open above (its upper rank
+  past the slowest sample) is a warning, and `quantile::open_above` reports
+  it (#522).
+
 ## [0.25.0] - 2026-12-02
 
 ### Changed

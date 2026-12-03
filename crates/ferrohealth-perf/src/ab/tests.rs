@@ -496,3 +496,188 @@ fn a_run_measures_an_even_count_of_pairs() {
     assert_eq!(u32::MAX - 1, even_pairs(u32::MAX));
     assert!(DEFAULT_PAIRS.is_multiple_of(2));
 }
+
+/// A load phase whose group `read` holds the latencies `half(i)` µs for
+/// `i` in `1..=n` in each half, so the whole window holds each value twice.
+fn shaped(n: u64, half: impl Fn(u64) -> u64) -> LoadReport {
+    let mut phase = fixture::load(1, n);
+    let mut samples = crate::histogram::empty();
+    for i in 1..=n {
+        crate::histogram::record(&mut samples, Duration::from_micros(half(i)));
+    }
+    phase.groups.insert(
+        "read".to_owned(),
+        crate::report::GroupReport::new(2 * n, &samples, &samples).unwrap(),
+    );
+    phase
+}
+
+/// The base's tail: 1 ms up to sample 492 of 500, then one more
+/// millisecond a sample, so over the 1,000 of the window the p99 (rank
+/// 990) is 4 ms and its interval (ranks 983 to 997) 1 to 8 ms.
+fn base_tail(i: u64) -> u64 {
+    1_000 + i.saturating_sub(492) * 1_000
+}
+
+/// A report of four pairs, each arm measured by `base` and `head`.
+fn shaped_ab(base: &dyn Fn() -> LoadReport, head: &dyn Fn() -> LoadReport) -> AbReport {
+    let mut report = ab(&[1, 1, 1, 1], &[1, 1, 1, 1]);
+    for pair in &mut report.pairs {
+        pair.base = base();
+        pair.head = head();
+    }
+    report
+}
+
+#[test]
+fn a_p99_worse_on_its_point_estimate_with_overlapping_intervals_passes() {
+    // The head's p99 is 7 ms against the base's 4 ms, a ratio of 1.75, but
+    // its interval, 2.5 to 13 ms, overlaps the base's 1 to 8 ms scaled by
+    // +25 %, as in every pair of FerroTERM run 46862804585.
+    let head_tail = |i: u64| 1_000 + i.saturating_sub(491) * 1_500;
+    let report = shaped_ab(&|| shaped(500, base_tail), &|| shaped(500, head_tail));
+    let verdict = judge(&report).unwrap();
+    let p99 = check(&verdict, "read.p99_ms");
+    assert!(p99.ratio.unwrap() > 1.7, "{p99:?}");
+    assert_eq!((4, 0), (p99.runs, p99.breached), "{p99:?}");
+    assert!(p99.passed, "{p99:?}");
+    assert!(
+        p99.rule.ends_with(
+            "breached in 0 of 4 pairs; worse on the point estimate in pair(s) 1, 2, 3, 4 where \
+             their intervals overlap, which show no breach"
+        ),
+        "{}",
+        p99.rule
+    );
+    assert_eq!(Outcome::Pass, verdict.outcome, "{verdict:?}");
+    assert!(
+        verdict.warnings.is_empty(),
+        "closed: {:?}",
+        verdict.warnings
+    );
+}
+
+#[test]
+fn a_p99_whose_interval_lies_above_the_base_s_fails() {
+    // Every head sample is 10 ms slower: its p99 interval, 11 to 18 ms,
+    // lies above the base's 1 to 8 ms scaled by +25 %.
+    let head_tail = |i: u64| base_tail(i) + 10_000;
+    let report = shaped_ab(&|| shaped(500, base_tail), &|| shaped(500, head_tail));
+    let verdict = judge(&report).unwrap();
+    let p99 = check(&verdict, "read.p99_ms");
+    assert_eq!((4, 4), (p99.runs, p99.breached), "{p99:?}");
+    assert!(!p99.passed, "{p99:?}");
+    assert_eq!(Outcome::Fail, verdict.outcome, "{verdict:?}");
+}
+
+#[test]
+fn an_interval_open_above_decides_no_breach_and_is_reported() {
+    // 333 samples a window, as in the issue: the p99's upper rank, 334,
+    // lies past the slowest sample on both arms.
+    let report = shaped_ab(&|| shaped_window(333, 1_000), &|| {
+        shaped_window(333, 50_000)
+    });
+    let verdict = judge(&report).unwrap();
+    let p99 = check(&verdict, "read.p99_ms");
+    assert_eq!((4, 0), (p99.runs, p99.breached), "{p99:?}");
+    assert!(
+        p99.rule.ends_with(
+            "worse on the point estimate in pair(s) 1, 2, 3, 4 where the base's interval is open \
+             above, which show no breach"
+        ),
+        "{}",
+        p99.rule
+    );
+    for arm in ["base", "head"] {
+        assert!(
+            verdict.warnings.iter().any(|w| w.starts_with(&format!(
+                "read.p99_ms: the {arm}'s 95 % interval is open above in pair(s) 1, 2, 3, 4"
+            ))),
+            "{:?}",
+            verdict.warnings
+        );
+    }
+    // The head is fifty times slower on every quantile, so the closed p50
+    // and p95 intervals still fail the run.
+    assert_eq!((4, 4), {
+        let p50 = check(&verdict, "read.p50_ms");
+        (p50.runs, p50.breached)
+    });
+    assert_eq!(Outcome::Fail, verdict.outcome, "{verdict:?}");
+}
+
+/// A load phase of `n` samples over the window at `ms` µs each, its five
+/// slowest one more millisecond each, split between the halves in turn.
+fn shaped_window(n: u64, us: u64) -> LoadReport {
+    let mut phase = fixture::load(1, n);
+    let (mut first, mut second) = (crate::histogram::empty(), crate::histogram::empty());
+    for i in 1..=n {
+        let value = us + i.saturating_sub(n - 5) * 1_000;
+        let half = if i % 2 == 0 { &mut second } else { &mut first };
+        crate::histogram::record(half, Duration::from_micros(value));
+    }
+    phase.groups.insert(
+        "read".to_owned(),
+        crate::report::GroupReport::new(n, &first, &second).unwrap(),
+    );
+    phase
+}
+
+#[test]
+fn a_pair_shows_a_breach_only_past_the_scaled_interval() {
+    use super::judge::{Shows, shows};
+    use crate::compare::Limit;
+    use crate::metric::{Interval, Kind};
+    let limit = Limit::new(Kind::Latency, 0.25, 1.0);
+    let closed = |low_ms, high_ms| {
+        Some(Interval {
+            low_ms,
+            high_ms,
+            open_above: false,
+        })
+    };
+    let base = (4.0, closed(1.0, 8.0));
+    assert_eq!(
+        Shows::Within,
+        shows(&limit, base, (5.0, closed(11.0, 12.0))),
+        "point within"
+    );
+    assert_eq!(
+        Shows::Overlap,
+        shows(&limit, base, (7.0, closed(10.0, 13.0))),
+        "at the edge"
+    );
+    assert_eq!(
+        Shows::Breach,
+        shows(&limit, base, (7.0, closed(10.001, 13.0))),
+        "past it"
+    );
+    assert_eq!(
+        Shows::Breach,
+        shows(&limit, (4.0, None), (7.0, None)),
+        "no interval"
+    );
+    let open = Some(Interval {
+        low_ms: 1.0,
+        high_ms: 8.0,
+        open_above: true,
+    });
+    assert_eq!(
+        Shows::OpenBase,
+        shows(&limit, (4.0, open), (70.0, closed(60.0, 80.0)))
+    );
+    assert_eq!(
+        Shows::Within,
+        shows(&limit, (4.0, open), (4.0, closed(1.0, 8.0)))
+    );
+    let head_open = Some(Interval {
+        low_ms: 11.0,
+        high_ms: 12.0,
+        open_above: true,
+    });
+    assert_eq!(
+        Shows::Breach,
+        shows(&limit, base, (11.5, head_open)),
+        "head's low decides"
+    );
+}

@@ -15,7 +15,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::histogram;
-use crate::quantile::{QuantileName, exact_f64, quantile};
+use crate::quantile::{Quantile, QuantileName, exact_f64, open_above, quantile};
 use crate::report::{LoadReport, ReportError};
 
 /// One compared metric of the load phase.
@@ -132,6 +132,58 @@ impl TryFrom<String> for Metric {
     }
 }
 
+/// The 95 % interval of one latency quantile of one phase.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Interval {
+    /// The lower bound, in milliseconds.
+    pub low_ms: f64,
+    /// The upper bound, in milliseconds: the slowest sample when the
+    /// interval is open above.
+    pub high_ms: f64,
+    /// Whether the upper rank lies past the slowest sample
+    /// ([`open_above`]).
+    pub open_above: bool,
+}
+
+/// Every resolved latency quantile of `load`, by metric, with its interval,
+/// derived from the histograms of the whole window.
+///
+/// # Errors
+///
+/// [`ReportError::Histogram`] when a histogram does not decode or merge.
+pub fn latencies(load: &LoadReport) -> Result<BTreeMap<Metric, (f64, Interval)>, ReportError> {
+    let mut latencies = BTreeMap::new();
+    for (group, report) in &load.groups {
+        let (mut whole, second) = report.halves()?;
+        histogram::merge(&mut whole, &second)?;
+        for name in QuantileName::ALL {
+            if let Quantile::Resolved {
+                value_ms,
+                low_ms,
+                high_ms,
+                ..
+            } = quantile(&whole, name)
+            {
+                latencies.insert(
+                    Metric::Latency {
+                        group: group.clone(),
+                        quantile: name,
+                    },
+                    (
+                        value_ms,
+                        Interval {
+                            low_ms,
+                            high_ms,
+                            open_above: open_above(whole.len(), name),
+                        },
+                    ),
+                );
+            }
+        }
+    }
+    Ok(latencies)
+}
+
 /// Every compared value of `load`, by metric, derived from its histograms
 /// and counts; a value that cannot be measured is absent.
 ///
@@ -156,21 +208,11 @@ pub fn of(load: &LoadReport) -> Result<BTreeMap<Metric, f64>, ReportError> {
             exact_f64(transactions) / exact_f64(load.sent),
         );
     }
-    for (group, report) in &load.groups {
-        let (mut whole, second) = report.halves()?;
-        histogram::merge(&mut whole, &second)?;
-        for name in QuantileName::ALL {
-            if let Some(value) = quantile(&whole, name).value_ms() {
-                metrics.insert(
-                    Metric::Latency {
-                        group: group.clone(),
-                        quantile: name,
-                    },
-                    value,
-                );
-            }
-        }
-    }
+    metrics.extend(
+        latencies(load)?
+            .into_iter()
+            .map(|(metric, (value, _))| (metric, value)),
+    );
     Ok(metrics)
 }
 
