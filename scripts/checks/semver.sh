@@ -11,8 +11,9 @@
 # equal to the release is judged as a change that breaks nothing. Each crate
 # is judged twice: on the judge's default feature heuristic, and with
 # --only-explicit-features (no default features), which is what a product
-# built with `default-features = false` compiles against. A public dependency
-# (scripts/lib/public-deps.sh) moved to another compatibility line
+# built with `default-features = false` compiles against. A crate that
+# declares no feature builds one API either way and is judged once. A public
+# dependency (scripts/lib/public-deps.sh) moved to another compatibility line
 # breaks the crate where the judge cannot see it, so it needs the next minor
 # at patch 0. No specification governs where the judge runs: our own design.
 # CI runs it on every pull request and in the merge queue, and the release
@@ -188,11 +189,12 @@ crates_io() {
 # printed counts as a judgement: a judge that could not build is named apart
 # from a break.
 judge() {
-  local crate="$1" current="$2" previous="$3" pass="$4" status=0
+  local crate="$1" current="$2" previous="$3" pass="$4" status=0 started="$SECONDS"
   shift 4
   echo "semver: $crate $previous -> $current, $pass"
   cargo semver-checks check-release --package "$crate" "$@" > "$log" 2>&1 || status=$?
   cat "$log"
+  echo "semver: $crate, $pass: $((SECONDS - started))s"
   if [[ "$status" -ne 0 ]] && grep -q 'semver requires new' "$log"; then
     echo "::error::semver: $crate $current breaks its public API against $previous ($pass); a breaking change bumps the minor while the crate is 0.x (.claude/rules/crates-publishing.md)." >&2
     return 1
@@ -208,6 +210,11 @@ if [[ "${#crates[@]}" -eq 0 ]]; then
   for manifest in crates/*/Cargo.toml; do
     crates+=("$(basename "$(dirname "$manifest")")")
   done
+fi
+
+if ! features="$(cargo metadata --no-deps --format-version 1 --locked)"; then
+  echo "semver: cargo metadata could not read the workspace" >&2
+  exit 2
 fi
 
 failed=""
@@ -234,7 +241,13 @@ for crate in "${crates[@]}"; do
   fi
   verdict=0
   judge "$crate" "$current" "$previous" "the default feature heuristic" || verdict=1
-  judge "$crate" "$current" "$previous" "no default features" --only-explicit-features || verdict=1
+  # NOTE: cargo-semver-checks check-release --help: both passes enable no
+  # feature of a crate that declares none, so the second would judge the same API.
+  if [[ "$(jq -r --arg c "$crate" '.packages[] | select(.name == $c) | .features | length' <<<"$features")" == "0" ]]; then
+    echo "semver: $crate declares no feature, so the default feature heuristic judged the build no default features gives"
+  else
+    judge "$crate" "$current" "$previous" "no default features" --only-explicit-features || verdict=1
+  fi
   status="$(crates_io "$crate/$previous/dependencies")"
   if [[ "$status" != "200" ]]; then
     echo "semver: crates.io answered $status for the dependencies of $crate $previous" >&2
