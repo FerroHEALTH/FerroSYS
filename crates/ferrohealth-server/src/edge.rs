@@ -19,7 +19,7 @@ use std::net::SocketAddr;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -130,7 +130,8 @@ pub(crate) struct Edge<S> {
 }
 
 /// What the watched bodies of one request mark for its answer, in the one
-/// allocation the request's watch costs.
+/// allocation the request's watch costs: the connection's own for a body
+/// that arrives over one ([`WireMarks`]), else the edge's.
 #[derive(Debug, Default)]
 pub(crate) struct Marks {
     /// Set once a body with no declared length, or a decoded body, passed
@@ -138,10 +139,20 @@ pub(crate) struct Marks {
     over: AtomicBool,
     /// Set while the handler waits for request body bytes the client has
     /// not sent yet.
-    waiting: AtomicBool,
+    pub(crate) waiting: AtomicBool,
     /// Set once an encoded body failed to decode.
     failed: AtomicBool,
+    /// The bytes read from a body that arrives over a connection.
+    pub(crate) seen: AtomicU64,
+    /// Set once a body that arrives over a connection was read to its end.
+    pub(crate) read: AtomicBool,
 }
+
+/// The marks the connection keeps of a request body it carries, which the
+/// edge takes from the request's extensions in place of watching the body
+/// itself.
+#[derive(Clone, Debug)]
+pub(crate) struct WireMarks(pub(crate) Arc<Marks>);
 
 /// What the answer to one request is written with.
 struct Answer {
@@ -151,6 +162,18 @@ struct Answer {
     client: Option<HeaderValue>,
     /// The marks of the request's watched bodies, when any is watched.
     marks: Option<Arc<Marks>>,
+}
+
+impl Answer {
+    /// Whether a body of the request passed the limit: a watched body
+    /// marked it, or more than `limit` bytes were read off the wire.
+    fn over(&self) -> bool {
+        self.marks.as_deref().is_some_and(|marks| {
+            marks.over.load(Ordering::Relaxed)
+                || marks.seen.load(Ordering::Relaxed)
+                    > u64::try_from(self.settings.body_limit).unwrap_or(u64::MAX)
+        })
+    }
 }
 
 impl Answer {
@@ -255,14 +278,21 @@ where
             Ok(false)
         };
         let encoded = coding.as_ref().is_ok_and(|encoded| *encoded);
-        let counted = declared.is_none()
-            && request
-                .body()
-                .size_hint()
-                .upper()
-                .is_none_or(|upper| upper > watched_limit);
-        let arriving = !request.body().is_end_stream();
-        let marks = (encoded || counted || arriving).then(|| Arc::new(Marks::default()));
+        let wire = request
+            .extensions_mut()
+            .remove::<WireMarks>()
+            .map(|WireMarks(marks)| marks);
+        let hint = request.body().size_hint();
+        let counted = wire.is_none()
+            && declared.is_none()
+            && hint.upper().is_none_or(|upper| upper > watched_limit);
+        // NOTE: no specification governs this: our own design; a body the connection
+        // did not carry and whose exact length is known is in memory and never waits.
+        let arriving = wire.is_none()
+            && !request.body().is_end_stream()
+            && hint.exact().is_none_or(|exact| exact > watched_limit);
+        let marks =
+            wire.or_else(|| (encoded || counted || arriving).then(|| Arc::new(Marks::default())));
         if let Some(marks) = &marks {
             if encoded {
                 request.extensions_mut().insert(Watch {
@@ -408,9 +438,7 @@ where
 /// product's shape, and any other is the handler's own.
 fn answered(answer: &Answer, response: Response) -> Response {
     let reason = refusal::reason(&response).or_else(|| match response.status() {
-        StatusCode::PAYLOAD_TOO_LARGE if answer.marked(|marks| &marks.over) => {
-            Some(refusal::TOO_LARGE)
-        }
+        StatusCode::PAYLOAD_TOO_LARGE if answer.over() => Some(refusal::TOO_LARGE),
         StatusCode::BAD_REQUEST if answer.marked(|marks| &marks.failed) => {
             Some(refusal::UNDECODABLE)
         }

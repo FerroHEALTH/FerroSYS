@@ -19,6 +19,9 @@ runs the same stack, the same health routes and the same shutdown.
     past the timeout is answered `503` (RFC 9110 §15.6.4), and `408` only
     while it still waits for the request body (RFC 9110 §15.5.9), since a
     `408` lets the client repeat a request the handler may have acted on;
+    the listener watches a body it carries at the cost of one allocation,
+    and a body handed to the router already in memory (a known exact
+    length, not from a connection) is not watched and never answered `408`;
   - with `request_decompression` on (off by default), a request body in
     `Content-Encoding: gzip` or `br` decoded before the handler reads it,
     any other coding refused `415` with `Accept-Encoding`, and the body

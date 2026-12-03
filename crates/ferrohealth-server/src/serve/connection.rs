@@ -7,10 +7,13 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::task::{Context, Poll};
 
 use axum::Router;
+use hyper::body::Buf as _;
+
+use crate::edge::{Marks, WireMarks};
 
 use super::Streams;
 use super::keep_alive;
@@ -106,14 +109,21 @@ where
         if let Some(peers) = &self.peers {
             parts.extensions.insert(peers.clone());
         }
-        let read = Arc::new(AtomicBool::new(body.is_end_stream()));
+        let ended = body.is_end_stream();
+        let marks = Arc::new(Marks::default());
+        marks.read.store(ended, Ordering::Release);
+        // NOTE: no specification governs this: our own design; the edge reads a wire
+        // body's marks here, so its watch takes no allocation of its own.
+        if !ended {
+            parts.extensions.insert(WireMarks(Arc::clone(&marks)));
+        }
         let body = ReadToEnd {
             body,
-            read: Arc::clone(&read),
+            marks: Arc::clone(&marks),
         };
         CloseUnread {
             response: self.app.call(http::Request::from_parts(parts, body)),
-            read: http1.then_some(read),
+            marks: http1.then_some(marks),
             busy,
             connect,
         }
@@ -121,11 +131,13 @@ where
 }
 
 pin_project_lite::pin_project! {
-    /// A request body that records whether it was read to its end.
+    /// A request body that marks whether it was read to its end, the bytes
+    /// read from it, and whether its reader waits for bytes the client has
+    /// not sent yet.
     struct ReadToEnd<B> {
         #[pin]
         body: B,
-        read: Arc<AtomicBool>,
+        marks: Arc<Marks>,
     }
 }
 
@@ -139,8 +151,17 @@ impl<B: hyper::body::Body> hyper::body::Body for ReadToEnd<B> {
     ) -> Poll<Option<Result<hyper::body::Frame<Self::Data>, Self::Error>>> {
         let mut this = self.project();
         let polled = this.body.as_mut().poll_frame(context);
+        this.marks
+            .waiting
+            .store(polled.is_pending(), Ordering::Relaxed);
+        if let Poll::Ready(Some(Ok(frame))) = &polled
+            && let Some(data) = frame.data_ref()
+        {
+            let length = u64::try_from(data.remaining()).unwrap_or(u64::MAX);
+            this.marks.seen.fetch_add(length, Ordering::Relaxed);
+        }
         if matches!(polled, Poll::Ready(None)) || this.body.is_end_stream() {
-            this.read.store(true, Ordering::Release);
+            this.marks.read.store(true, Ordering::Release);
         }
         polled
     }
@@ -171,7 +192,7 @@ pin_project_lite::pin_project! {
     struct CloseUnread<F> {
         #[pin]
         response: F,
-        read: Option<Arc<AtomicBool>>,
+        marks: Option<Arc<Marks>>,
         busy: Option<keep_alive::Busy>,
         connect: bool,
     }
@@ -187,9 +208,9 @@ where
         let this = self.project();
         let mut response = std::task::ready!(this.response.poll(context))?;
         let unread = this
-            .read
+            .marks
             .as_ref()
-            .is_some_and(|read| !read.load(Ordering::Acquire));
+            .is_some_and(|marks| !marks.read.load(Ordering::Acquire));
         // NOTE: RFC 9112 §9.6: a sender SHOULD send the "close" option when it
         // intends to close, as hyper does after a response that left a body unread.
         if unread && !says_close(response.headers()) {
@@ -207,5 +228,93 @@ where
             busy.activity().unbound();
         }
         Poll::Ready(Ok(response.map(|body| keep_alive::Tracked::new(body, busy))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! What the body watch of a request over a connection costs.
+
+    use axum::Router;
+    use axum::body::Bytes;
+    use axum::routing::post;
+    use ferrohealth_health::lifecycle::Lifecycle;
+    use ferrohealth_health::registry::Registry;
+    use http_body_util::{BodyExt as _, Full};
+    use hyper::service::Service as _;
+
+    use crate::health::Health;
+    use crate::section::ServerSection;
+    use crate::stack::{StackPolicy, app};
+
+    /// Reads `body` frame by frame and answers its length, allocating for
+    /// nothing but the answer, so a body of bytes costs what an ended one
+    /// does.
+    async fn count(mut body: axum::body::Body) -> String {
+        let mut length = 0;
+        while let Some(Ok(frame)) = body.frame().await {
+            length += frame.data_ref().map_or(0, Bytes::len);
+        }
+        length.to_string()
+    }
+
+    /// The stack over a product whose one write counts its body's bytes.
+    fn echoing() -> Router {
+        let lifecycle = Lifecycle::default();
+        lifecycle.booted();
+        app(
+            Router::new().route("/echo", post(count)),
+            Health::new(Registry::default(), lifecycle),
+            &ServerSection::default(),
+            StackPolicy::default(),
+        )
+    }
+
+    /// The allocations of one `POST /echo` of `body` through the service of a
+    /// connection, as hyper hands it a request; the request is built outside
+    /// the count.
+    fn over_a_connection(runtime: &tokio::runtime::Runtime, body: &'static [u8]) -> u64 {
+        let service = super::connection_service(
+            echoing(),
+            std::net::SocketAddr::from(([127, 0, 0, 1], 40_000)),
+            None,
+            std::sync::Arc::default(),
+        );
+        let request = || {
+            http::Request::builder()
+                .method("POST")
+                .uri("/echo")
+                .header(http::header::CONTENT_LENGTH, body.len().to_string())
+                .body(Full::new(Bytes::from_static(body)))
+                .expect("the request builds")
+        };
+        let send = |request| async {
+            let response = service.call(request).await.expect("the request is served");
+            let status = response.status();
+            let _body = response.into_body().collect().await;
+            status
+        };
+        assert_eq!(http::StatusCode::OK, runtime.block_on(send(request())));
+        let request = request();
+        let mut status = None;
+        let allocations =
+            allocation_counter::measure(|| status = Some(runtime.block_on(send(request))))
+                .count_total;
+        assert_eq!(Some(http::StatusCode::OK), status);
+        allocations
+    }
+
+    #[test]
+    fn a_body_over_a_connection_costs_the_watch_at_most_one_allocation() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("the runtime");
+        let ended = over_a_connection(&runtime, b"");
+        let bodied = over_a_connection(&runtime, b"body");
+        assert!(
+            bodied <= ended + 1,
+            "a request with a body allocated {bodied} times, one without {ended}"
+        );
     }
 }
