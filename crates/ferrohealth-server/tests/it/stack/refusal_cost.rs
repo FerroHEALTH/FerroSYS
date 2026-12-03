@@ -26,7 +26,11 @@
 //! thread), and that only ever adds. Both arms are therefore measured in
 //! short batches interleaved in one window, in alternating order, and each
 //! arm's cost is its cheapest batch: a burst that lands on some batches of
-//! one arm leaves its cheapest batch where it was (#526).
+//! one arm leaves its cheapest batch where it was (#526). A slowdown that
+//! lasts a whole window still moves one window's ratio, so the window is
+//! measured [`ROUNDS`] times and the median of the rounds' ratios is held to
+//! the bound: a regression raises every round, and a window the host slowed
+//! moves one (#541).
 
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -56,6 +60,10 @@ const BATCH: u32 = 100;
 /// alternating which goes first, so a drift of the host's speed reaches
 /// both alike.
 const BATCHES: u32 = 40;
+
+/// The windows measured, each of [`BATCHES`] batches of either arm; the
+/// median of their ratios is the verdict, an odd count so it is one of them.
+const ROUNDS: usize = 5;
 
 /// The refusals sent before the measure, so first-use costs stay out of it.
 const WARMUP: u32 = 500;
@@ -295,15 +303,19 @@ async fn refusal_cost() {
     let mut bare = connect(server.floor).await;
     cpu_of(&server, &mut client, "/fhir/Patient/7", WARMUP).await;
     cpu_of(&server, &mut bare, "/fhir/Patient/7", WARMUP).await;
-    let (mut floor, mut refused) = (Duration::MAX, Duration::MAX);
-    for batch in 0..BATCHES {
-        if batch % 2 == 0 {
-            floor = floor.min(cpu_of(&server, &mut bare, "/fhir/Patient/7", BATCH).await);
-            refused = refused.min(cpu_of(&server, &mut client, "/fhir/Patient/7", BATCH).await);
-        } else {
-            refused = refused.min(cpu_of(&server, &mut client, "/fhir/Patient/7", BATCH).await);
-            floor = floor.min(cpu_of(&server, &mut bare, "/fhir/Patient/7", BATCH).await);
+    let mut rounds = Vec::with_capacity(ROUNDS);
+    for _ in 0..ROUNDS {
+        let (mut floor, mut refused) = (Duration::MAX, Duration::MAX);
+        for batch in 0..BATCHES {
+            if batch % 2 == 0 {
+                floor = floor.min(cpu_of(&server, &mut bare, "/fhir/Patient/7", BATCH).await);
+                refused = refused.min(cpu_of(&server, &mut client, "/fhir/Patient/7", BATCH).await);
+            } else {
+                refused = refused.min(cpu_of(&server, &mut client, "/fhir/Patient/7", BATCH).await);
+                floor = floor.min(cpu_of(&server, &mut bare, "/fhir/Patient/7", BATCH).await);
+            }
         }
+        rounds.push((floor / BATCH, refused / BATCH));
     }
     server.release.add_permits(1);
     let (status, _) = hold.await.expect("the held request ends");
@@ -312,15 +324,24 @@ async fn refusal_cost() {
     assert_eq!(StatusCode::OK, status, "a free slot serves again");
     drop((client, bare));
     server.stop();
-    let (floor, each) = (floor / BATCH, refused / BATCH);
+    rounds.sort_by(|(floor_a, each_a), (floor_b, each_b)| {
+        (each_a.as_secs_f64() / floor_a.as_secs_f64())
+            .total_cmp(&(each_b.as_secs_f64() / floor_b.as_secs_f64()))
+    });
+    let (floor, each) = rounds[ROUNDS.div_euclid(2)];
     assert!(
         each <= floor * FLOOR_RATIO,
-        "a refusal took {each:?} of server CPU, more than {FLOOR_RATIO} times the {floor:?} of a bare 503"
+        "a refusal took {each:?} of server CPU, more than {FLOOR_RATIO} times the {floor:?} of a bare 503, \
+         in the median of the rounds (bare 503, refusal) {rounds:?}"
     );
     if cfg!(not(debug_assertions)) {
+        let mut costs: Vec<Duration> = rounds.iter().map(|(_, each)| *each).collect();
+        costs.sort();
+        let each = costs[ROUNDS.div_euclid(2)];
         assert!(
             each <= CEILING,
-            "a refusal took {each:?} of server CPU, more than {CEILING:?} (a bare 503 took {floor:?})"
+            "a refusal took {each:?} of server CPU in the median round, more than {CEILING:?} \
+             (the rounds, bare 503 and refusal: {rounds:?})"
         );
     }
 }
