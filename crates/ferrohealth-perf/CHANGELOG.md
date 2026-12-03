@@ -18,6 +18,12 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   answers its refusals as RFC 9457 problem details by default (#514). The
   CLI, its flags and its report are unchanged; a consumer of the library
   moves to `ferrohealth-server` 0.16 with it.
+- Breaking: `steadiness::Ratio::high` is an `Option<f64>`, none when the
+  later half's interval is open above, and `Ratio::low` is 0 when the
+  earlier half's is. A window's steadiness takes no bound from the upper
+  end of an interval open above, so a short window's p95 can no longer
+  refuse the window on its slowest sample. A consumer of the library reads
+  `high` as an `Option` (#531).
 
 ### Fixed
 
@@ -28,11 +34,6 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   and the check's rule names it. Every interval open above (its upper rank
   past the slowest sample) is a warning, and `quantile::open_above` reports
   it (#522).
-- A window's steadiness takes no bound from the upper end of a half's
-  interval that is open above: the ratio's lower bound is then 0, or its
-  upper bound unknown (`steadiness::Ratio::high` is an `Option`), so a
-  short window's p95 can no longer refuse the window on its slowest sample
-  (#531).
 
 ## [0.25.0] - 2026-12-02
 
