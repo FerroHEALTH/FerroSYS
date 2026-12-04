@@ -219,7 +219,7 @@ pub fn judge(
             }
         }
     }
-    let failures = all_failures(report);
+    let failures = all_failures(report, &mut warnings);
     Ok(Findings {
         checks,
         problems,
@@ -447,13 +447,49 @@ fn ratios(group: &GroupSteadiness) -> String {
     format!("{} and {}", one(group.p50), one(group.p95))
 }
 
-/// The failed requests of the first load phase and its confirmations.
-fn all_failures(report: &Report) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let mut failures = report.load.failures.clone();
-    for phase in &report.confirmations {
-        add_failures(&mut failures, &phase.failures);
+/// The failed requests of the first load phase and its confirmations that
+/// did not stall. A stalled phase is not judged, so its failures are left
+/// out as its latencies are, each named in `warnings`.
+fn all_failures(
+    report: &Report,
+    warnings: &mut Vec<String>,
+) -> BTreeMap<String, BTreeMap<String, u64>> {
+    let mut failures = BTreeMap::new();
+    // NOTE: no specification governs this: our own design; the phases are numbered as `phase_problems` numbers them, calibration included, so a warning names the phase its stall problem names.
+    let calibrations = report.calibration.len();
+    let numbered = std::iter::once(&report.load)
+        .chain(report.calibration.iter())
+        .chain(report.confirmations.iter())
+        .enumerate()
+        .filter(|(index, _)| *index == 0 || *index > calibrations);
+    for (index, phase) in numbered {
+        if phase.stalled() {
+            let at = format!("stalled load phase {}", index.saturating_add(1));
+            warnings.extend(stalled_failures(&at, &phase.failures));
+        } else {
+            add_failures(&mut failures, &phase.failures);
+        }
     }
     failures
+}
+
+/// One warning for each kind of answer other than expected that the stalled
+/// phase `at` gave, which is left out of the judgement with the phase.
+pub(crate) fn stalled_failures(
+    at: &str,
+    failures: &BTreeMap<String, BTreeMap<String, u64>>,
+) -> Vec<String> {
+    failures
+        .iter()
+        .flat_map(|(group, kinds)| {
+            kinds.iter().map(move |(kind, count)| {
+                format!(
+                    "{at} answered {count} {group} request(s) other than expected ({kind}); \
+                     the phase is not judged, so they are not counted"
+                )
+            })
+        })
+        .collect()
 }
 
 /// Adds the failure counts of `more` to `into`, by group and kind.

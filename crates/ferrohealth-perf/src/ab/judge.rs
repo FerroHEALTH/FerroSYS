@@ -7,7 +7,9 @@
 use std::collections::BTreeMap;
 
 use crate::baseline::across;
-use crate::compare::{Check, Findings, Limit, Verdict, add_failures, lag_problem, unsteady};
+use crate::compare::{
+    Check, Findings, Limit, Verdict, add_failures, lag_problem, stalled_failures, unsteady,
+};
 use crate::metric::{self, Interval, Metric};
 use crate::report::ReportError;
 
@@ -158,8 +160,8 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
             "{metric} was measured on the base only, so it is not judged"
         ));
     }
-    let failures = failures_of(report, Arm::Head);
-    for (group, kinds) in failures_of(report, Arm::Base) {
+    let failures = failures_of(report, Arm::Head, &mut warnings);
+    for (group, kinds) in failures_of(report, Arm::Base, &mut warnings) {
         for (kind, count) in kinds {
             warnings.push(format!(
                 "the base answered {count} {group} request(s) other than expected ({kind})"
@@ -369,12 +371,26 @@ fn saturation(report: &AbReport, checks: &mut Vec<Check>, problems: &mut Vec<Str
     }
 }
 
-/// The requests `arm` answered other than expected over all its phases, by
-/// group and kind.
-fn failures_of(report: &AbReport, arm: Arm) -> BTreeMap<String, BTreeMap<String, u64>> {
+/// The requests `arm` answered other than expected over its phases that did
+/// not stall, by group and kind. A stalled phase is not judged, so its
+/// failures are left out as its latencies are, each named in `warnings`.
+fn failures_of(
+    report: &AbReport,
+    arm: Arm,
+    warnings: &mut Vec<String>,
+) -> BTreeMap<String, BTreeMap<String, u64>> {
     let mut failures = BTreeMap::new();
-    for pair in &report.pairs {
-        add_failures(&mut failures, &pair.of(arm).failures);
+    for (index, pair) in report.pairs.iter().enumerate() {
+        let phase = pair.of(arm);
+        if phase.stalled() {
+            let at = format!(
+                "the {arm}'s stalled phase of pair {}",
+                index.saturating_add(1)
+            );
+            warnings.extend(stalled_failures(&at, &phase.failures));
+        } else {
+            add_failures(&mut failures, &phase.failures);
+        }
     }
     failures
 }

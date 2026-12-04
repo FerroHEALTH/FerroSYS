@@ -10,6 +10,16 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- A stalled phase's answers other than expected are left out of the
+  judgement, as its latencies already were: `ab` and `compare` no longer
+  fail a run (exit 1) on the failures of a phase they declared stalled and
+  do not judge. Each such failure is a warning naming the phase, and the
+  stall keeps the run one that cannot be judged (exit 2) unless the A/B run
+  has enough other pairs to judge. A failure in a phase that did not stall
+  still fails the run (#548).
+
 ## [0.26.0] - 2026-12-03
 
 ### Changed

@@ -514,6 +514,47 @@ fn a_stalled_confirmation_is_not_counted() {
 }
 
 #[test]
+fn the_failures_of_a_stalled_phase_are_not_counted() {
+    let entry = baseline_of(&fixture::report());
+    let mut stalled = fixture::tailed(10, 500, 1000);
+    stalled.failures.insert(
+        "read".to_owned(),
+        BTreeMap::from([("status 403".to_owned(), 7)]),
+    );
+    let report = with_runs(stalled, Vec::new());
+    let verdict = judge(&report, Some(&entry), false).unwrap();
+    assert_eq!(Outcome::Invalid, verdict.outcome, "{verdict:?}");
+    assert!(verdict.failures.is_empty(), "{:?}", verdict.failures);
+    assert!(
+        verdict.warnings.iter().any(|w| w.starts_with(
+            "stalled load phase 1 answered 7 read request(s) other than expected (status 403)"
+        )),
+        "{:?}",
+        verdict.warnings
+    );
+}
+
+#[test]
+fn a_failure_in_a_confirmation_that_did_not_stall_still_fails() {
+    let entry = baseline_of(&fixture::report());
+    let mut stalled = fixture::tailed(10, 500, 1000);
+    stalled.failures.insert(
+        "read".to_owned(),
+        BTreeMap::from([("status 403".to_owned(), 7)]),
+    );
+    let mut steady = fixture::load(10, 250);
+    steady.failures.insert(
+        "read".to_owned(),
+        BTreeMap::from([("status 500".to_owned(), 1)]),
+    );
+    let report = with_runs(fixture::load(10, 250), vec![stalled, steady]);
+    let verdict = judge(&report, Some(&entry), false).unwrap();
+    assert_eq!(Outcome::Fail, verdict.outcome, "{verdict:?}");
+    assert_eq!(Some(&1), verdict.failures["read"].get("status 500"));
+    assert_eq!(None, verdict.failures["read"].get("status 403"));
+}
+
+#[test]
 fn a_run_on_another_memory_size_has_no_entry_and_names_its_shape() {
     let mut known = on_model(fixture::report(), "EPYC 9V45");
     known.host.total_memory_bytes = Some(16 << 30);
