@@ -329,6 +329,9 @@ async fn refusal_cost() {
             .total_cmp(&(each_b.as_secs_f64() / floor_b.as_secs_f64()))
     });
     let (floor, each) = rounds[ROUNDS.div_euclid(2)];
+    // NOTE: no specification governs this: our own design; the rounds go to the log of a
+    // passing run too (`.config/nextest.toml`), so a CI run records the margin it held.
+    eprintln!("refusal cost, the rounds (bare 503, refusal) by ratio: {rounds:?}");
     assert!(
         each <= floor * FLOOR_RATIO,
         "a refusal took {each:?} of server CPU, more than {FLOOR_RATIO} times the {floor:?} of a bare 503, \

@@ -117,10 +117,13 @@ impl HeldIds {
 /// A fresh server id, minted without an intermediate string.
 pub(crate) fn mint_id(client_named: bool) -> RequestId {
     let mut buffer = uuid::Uuid::encode_buffer();
-    RequestId::new(
-        &*uuid::Uuid::new_v4().hyphenated().encode_lower(&mut buffer),
-        client_named,
-    )
+    RequestId::new(mint_into(&mut buffer), client_named)
+}
+
+/// A fresh server id written into `buffer`, for a refusal that needs the id
+/// only while it writes its answer and allocates none for it.
+pub(crate) fn mint_into(buffer: &mut [u8; uuid::fmt::Urn::LENGTH]) -> &str {
+    uuid::Uuid::new_v4().hyphenated().encode_lower(buffer)
 }
 
 /// The middleware: mints the server's id, records whether the client named
