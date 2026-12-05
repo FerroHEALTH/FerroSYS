@@ -76,9 +76,15 @@ one; a chain to a root of `trust_roots_file` must also clear the revocation
 check, which fails closed when no source answers, and a chain to a root of
 `trust_roots_without_revocation_file` is trusted with no check and logged
 at each connection. A chain to any other root is the platform verifier's,
-under the operating system's policy. TLS 1.2 defines no ML-DSA
-signature, so a connection that falls back to TLS 1.2 authenticates
-classically.
+under the operating system's policy, and that use is its own row, which is
+`no`. rustls-platform-verifier 0.7.1 verifies on Linux with webpki over the
+provider's algorithms, ML-DSA among them; on macOS it evaluates the chain
+with SecTrust, which refuses an ML-DSA certificate (#470), and on Windows
+with CryptoAPI (`CertGetCertificateChain`), which no test shows taking
+ML-DSA. These crates run inside products on every operating system, so the
+row stays `no` until the macOS and Windows verifiers accept ML-DSA
+certificates (RFC 9881). TLS 1.2 defines no ML-DSA signature, so a
+connection that falls back to TLS 1.2 authenticates classically.
 
 ## The rows with no post-quantum form to choose
 
@@ -112,7 +118,8 @@ two and offers none FerroSYS could choose:
 | TLS 1.3 key exchange of the OTLP export | X25519MLKEM768 first, through the TlsClient configuration | yes | RFC 10024 | `crates/ferrohealth-telemetry/src/telemetry/otlp.rs` |
 | TLS 1.2 key exchange where min_version lowers the minimum | ECDHE over X25519, P-256 or P-384 | no | no standard yet | `crates/ferrohealth-server/src/tls.rs (protocol_versions; RFC 9851 §2: TLS 1.2 gets no post-quantum key exchange)` |
 | TLS certificate authentication of the listener, the healthcheck and TlsClient::client_config | ML-DSA-44, ML-DSA-65 or ML-DSA-87 in TLS 1.3, or ECDSA, RSA or Ed25519, as the operator's certificates hold | yes | RFC 9881; draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0904 to 0x0906) | `crates/ferrohealth-server/src/tls.rs, crates/ferrohealth-server/src/tls_client.rs` |
-| TLS server certificate verification of TlsClient::platform_config | ML-DSA-44, ML-DSA-65 or ML-DSA-87 in TLS 1.3 for a chain to a root of the table, verified by webpki on every operating system with its revocation check mandatory, or ECDSA, RSA or Ed25519 as the operator's certificates hold; a chain to any other root is the platform verifier's, under the operating system's policy | yes | RFC 9881; draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0904 to 0x0906) | `crates/ferrohealth-server/src/tls_client/platform.rs, crates/ferrohealth-server/src/revocation.rs` |
+| TLS server certificate verification of TlsClient::platform_config, a chain to a root of the table | ML-DSA-44, ML-DSA-65 or ML-DSA-87 in TLS 1.3, verified by webpki over the provider's algorithms on every operating system with the revocation check of trust_roots_file mandatory, or ECDSA, RSA or Ed25519, as the operator's certificates hold | yes | RFC 9881; draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0904 to 0x0906) | `crates/ferrohealth-server/src/tls_client/platform.rs, crates/ferrohealth-server/src/revocation.rs` |
+| TLS server certificate verification of TlsClient::platform_config, a chain to a platform (operating system) root | the platform verifier of rustls-platform-verifier 0.7.1: on Linux webpki over the provider's algorithms, ML-DSA in TLS 1.3 among them; on macOS SecTrust, which refuses an ML-DSA certificate (#470); on Windows CryptoAPI, which no test shows taking ML-DSA; ECDSA, RSA or Ed25519 on each | no | RFC 9881; draft-ietf-tls-mldsa-06 (IANA TLS SignatureScheme 0x0904 to 0x0906) | `crates/ferrohealth-server/src/tls_client/platform.rs (a library crate runs on every operating system, so the row is no until the macOS and Windows verifiers take ML-DSA: rustls-platform-verifier 0.7.1 apple.rs evaluates with SecTrust, windows.rs with CertGetCertificateChain, others.rs with webpki)` |
 | TLS record protection | AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 | yes | NIST IR 8547 4.1.3 | `crates/ferrohealth-server/src/tls.rs` |
 | CRL and OCSP response signature verification | ML-DSA-44, ML-DSA-65 or ML-DSA-87, or RSA PKCS#1 v1.5 or ECDSA, as the issuing CA's key holds | yes | RFC 9881 | `crates/ferrohealth-server/src/revocation/signature.rs` |
 | OCSP CertID and certificate digests | SHA-1 (RFC 6960 CertID), SHA-256 | yes | NIST IR 8547 4.1.3 | `crates/ferrohealth-server/src/revocation/ocsp.rs, crates/ferrohealth-server/src/revocation/chain.rs` |
