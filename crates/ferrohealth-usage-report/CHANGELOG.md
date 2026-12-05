@@ -10,6 +10,21 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.8.0]
+
+### Fixed
+
+- Breaking: the report speaks TLS 1.3 alone to the collector by default,
+  with X25519MLKEM768 first (RFC 10024), where its client accepted TLS 1.2
+  with the TLS library's default suites (#559). The client takes
+  `ferrohealth-server`'s TLS client configuration and the platform's
+  verifier. `[usage_report] min_version = "1.2"` lowers the minimum, and
+  TLS 1.2 then offers only the four suites RFC 9325 §4.2 recommends.
+  `UsageReportSection` gains the `min_version` field, so a product that
+  writes the section as a struct literal adds it or takes
+  `..UsageReportSection::default()`. A TLS configuration that cannot be
+  built is `ReportError::Tls`.
+
 ## [0.7.0] - 2026-11-30
 
 ### Changed

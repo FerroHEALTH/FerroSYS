@@ -16,7 +16,16 @@ fn the_section_schema_carries_each_key_with_its_doc_and_default() {
     let properties = schema["properties"].as_object().expect("the keys");
     let mut keys = properties.keys().map(String::as_str).collect::<Vec<_>>();
     keys.sort_unstable();
-    assert_eq!(keys, ["deployment", "enabled", "endpoint", "state_dir"]);
+    assert_eq!(
+        keys,
+        [
+            "deployment",
+            "enabled",
+            "endpoint",
+            "min_version",
+            "state_dir"
+        ]
+    );
     for (key, property) in properties {
         assert!(
             property["description"]
@@ -28,6 +37,7 @@ fn the_section_schema_carries_each_key_with_its_doc_and_default() {
     assert_eq!(properties["enabled"]["default"], json!(true));
     assert_eq!(properties["endpoint"]["default"], json!(ENDPOINT));
     assert_eq!(properties["deployment"]["default"], json!("unknown"));
+    assert_eq!(properties["min_version"]["default"], json!("1.3"));
 
     let endpoint = &schema["$defs"]["Endpoint"];
     assert_eq!(endpoint["type"], json!("string"));

@@ -100,13 +100,17 @@ flowchart RL
     server --> health["ferrohealth-health"]
     telemetry --> config
     usage["ferrohealth-usage-report"] --> telemetry
+    usage --> server
+    usage --> config
     smart["ferrohealth-smart"] --> secret
     atna["ihe-atna"] --> secret
     ehds["ehds-logging"] --> secret
 ```
 
 An arrow points at the dependency. `ferrohealth-server` depends on
-`-config`, `-telemetry` and `-health`. No FerroSYS crate depends on FerroSMART
+`-config`, `-telemetry` and `-health`. `ferrohealth-usage-report` takes
+the TLS client configuration of `ferrohealth-server`, which depends on it
+in no way. No FerroSYS crate depends on FerroSMART
 or FerroAUDIT; they depend only on `ferrohealth-secret`, so there is no cycle.
 
 ## 3. Public API sketch
