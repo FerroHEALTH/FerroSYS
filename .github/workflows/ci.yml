@@ -326,9 +326,9 @@ jobs:
           set -euo pipefail
           cargo nextest run --workspace --all-features --no-run --locked
           cargo nextest run --workspace --lib --bins --all-features --locked --no-tests=warn
-      # The CPU ceiling of a refusal past the overload bound holds for an
-      # optimized build; the unoptimized run above holds the refusal to
-      # twice a bare 503 only (#419).
+      # The refusal-cost verdict, at most twice a bare 503 and 50 us of
+      # server CPU, is the optimized build's, the one that ships; the
+      # unoptimized runs above record its rounds with no verdict (#554).
       - if: github.event_name != 'merge_group'
         run: cargo nextest run --release --locked -p ferrohealth-server --test it -E 'test(refusal_cost)'
 

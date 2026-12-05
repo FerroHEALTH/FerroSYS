@@ -16,10 +16,12 @@
 //! the two threads on, and pinned it is the same in every phase (#464).
 //!
 //! The same thread serves a bare axum route that answers `503` at once, the
-//! floor of an exchange on this transport. In every build a refusal costs
-//! at most [`FLOOR_RATIO`] times the floor; an optimized build also holds
-//! it to [`CEILING`], since unoptimized hyper and axum alone take about as
-//! much (42 us against 27 us for the floor on an Apple M-series host).
+//! floor of an exchange on this transport. The optimized build, the one
+//! that ships, holds a refusal to at most [`FLOOR_RATIO`] times the floor
+//! and to [`CEILING`]. An unoptimized build measures and writes the same
+//! rounds with no verdict, because its ratio moves with the hosted runner
+//! class on an unchanged refusal path (#554); the allocation ceiling of
+//! `tests/allocations.rs` holds that path in every build.
 //!
 //! On a shared host the thread's CPU time also grows with what other work
 //! does to it (cache refills after a preemption, interrupts charged to the
@@ -71,8 +73,7 @@ const WARMUP: u32 = 500;
 /// The most server CPU one refusal may take in an optimized build.
 const CEILING: Duration = Duration::from_micros(50);
 
-/// The most a refusal may cost against the floor, in every build: the old
-/// path, which logged twice and ran every layer first, cost 3.3 times it.
+/// The most a refusal may cost against the floor in an optimized build.
 const FLOOR_RATIO: u32 = 2;
 
 /// The CPU time the calling thread has used.
@@ -329,15 +330,16 @@ async fn refusal_cost() {
             .total_cmp(&(each_b.as_secs_f64() / floor_b.as_secs_f64()))
     });
     let (floor, each) = rounds[ROUNDS.div_euclid(2)];
-    // NOTE: no specification governs this: our own design; the rounds go to the log of a
-    // passing run too (`.config/nextest.toml`), so a CI run records the margin it held.
+    // NOTE: no specification governs this: our own design (#554); the verdict is the optimized
+    // build's, and every build writes its rounds to a passing run's log (`.config/nextest.toml`)
+    // because an unoptimized build's ratio moves with the runner class.
     eprintln!("refusal cost, the rounds (bare 503, refusal) by ratio: {rounds:?}");
-    assert!(
-        each <= floor * FLOOR_RATIO,
-        "a refusal took {each:?} of server CPU, more than {FLOOR_RATIO} times the {floor:?} of a bare 503, \
-         in the median of the rounds (bare 503, refusal) {rounds:?}"
-    );
     if cfg!(not(debug_assertions)) {
+        assert!(
+            each <= floor * FLOOR_RATIO,
+            "a refusal took {each:?} of server CPU, more than {FLOOR_RATIO} times the {floor:?} of a bare 503, \
+             in the median of the rounds (bare 503, refusal) {rounds:?}"
+        );
         let mut costs: Vec<Duration> = rounds.iter().map(|(_, each)| *each).collect();
         costs.sort();
         let each = costs[ROUNDS.div_euclid(2)];
