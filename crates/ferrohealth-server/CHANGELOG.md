@@ -10,6 +10,15 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `tls::provider` and `tls::protocol_versions` are public (#560), so a
+  product that builds its own rustls configuration takes the family's
+  provider, with X25519MLKEM768 first (RFC 10024) and only the four TLS 1.2
+  suites RFC 9325 §4.2 recommends, and the version list of a `TlsVersion`:
+  TLS 1.3 alone by default, TLS 1.2 beside it only where `min_version` is
+  lowered.
+
 ### Changed
 
 - A refusal past the overload bound does less work (#554). Its request id is

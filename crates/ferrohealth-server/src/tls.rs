@@ -160,9 +160,32 @@ macro_rules! tls_keys {
     };
 }
 
-/// The crypto provider of the listener and of every client this crate
-/// configures.
-pub(crate) fn provider() -> Arc<CryptoProvider> {
+/// The family's crypto provider: the one the listener and every client this
+/// crate configures take, for a product that builds its own rustls
+/// configuration.
+///
+/// It is the aws-lc-rs provider with its key exchange groups in the order
+/// X25519MLKEM768 (RFC 10024), X25519, P-256 and P-384, its TLS 1.3 cipher
+/// suites, and only the four forward-secret TLS 1.2 suites RFC 9325 §4.2
+/// recommends. It decides no protocol version: a configuration built over it
+/// takes [`protocol_versions`] of its `min_version`, so TLS 1.2 is spoken
+/// only where an operator lowers the minimum.
+///
+/// # Examples
+///
+/// ```
+/// use ferrohealth_config::tls::TlsVersion;
+/// use ferrohealth_server::tls::{protocol_versions, provider};
+///
+/// let config = rustls::ClientConfig::builder_with_provider(provider())
+///     .with_protocol_versions(protocol_versions(TlsVersion::default()))
+///     .expect("the family provider speaks every version the list names")
+///     .with_root_certificates(rustls::RootCertStore::empty())
+///     .with_no_client_auth();
+/// assert!(!config.crypto_provider().kx_groups.is_empty());
+/// ```
+#[must_use]
+pub fn provider() -> Arc<CryptoProvider> {
     use rustls::crypto::aws_lc_rs::{cipher_suite, default_provider, kx_group};
     let mut provider = default_provider();
     // NOTE: RFC 10024 and NIST IR 8547 §4.1.2; the hybrid group leads, and the
@@ -221,8 +244,18 @@ fn chain(key: &'static str, path: &Path) -> Result<Vec<CertificateDer<'static>>,
     Ok(chain)
 }
 
-/// The versions the listener speaks from `min_version` on.
-pub(crate) fn protocol_versions(
+/// The TLS versions spoken from `min_version` on, newest first: TLS 1.3
+/// alone (RFC 8446) for [`TlsVersion::Tls13`], the default, and TLS 1.3 then
+/// TLS 1.2 (RFC 5246) for [`TlsVersion::Tls12`].
+///
+/// It is the list the listener and every client this crate configures hand
+/// rustls, for a product that builds its own configuration over
+/// [`provider`].
+///
+/// [`TlsVersion::Tls13`]: ferrohealth_config::tls::TlsVersion::Tls13
+/// [`TlsVersion::Tls12`]: ferrohealth_config::tls::TlsVersion::Tls12
+#[must_use]
+pub fn protocol_versions(
     min_version: ferrohealth_config::tls::TlsVersion,
 ) -> &'static [&'static rustls::SupportedProtocolVersion] {
     static TLS13_ONLY: &[&rustls::SupportedProtocolVersion] = &[&rustls::version::TLS13];
