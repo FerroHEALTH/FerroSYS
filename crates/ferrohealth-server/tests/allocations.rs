@@ -27,6 +27,9 @@ use ferrohealth_server::stack::{Stack, StackPolicy};
 // NOTE: #428; the figure ferrohealth-server 0.12.0 measured for this request.
 const CEILING: u64 = 57;
 
+// NOTE: #554; the figure measured for one refusal past the bound, 40 before #554.
+const REFUSAL_CEILING: u64 = 37;
+
 async fn send(app: Router) -> StatusCode {
     let response = app
         .oneshot(
@@ -74,6 +77,76 @@ fn one_admitted_request_allocates_no_more_than_the_ceiling() {
     assert!(
         allocations <= CEILING,
         "one request allocated {allocations} times, above the ceiling of {CEILING}"
+    );
+}
+
+#[test]
+fn one_refusal_past_the_bound_allocates_no_more_than_its_ceiling() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime");
+    let lifecycle = Lifecycle::default();
+    lifecycle.booted();
+    let section = ServerSection {
+        base_path: BasePath::new("/ferrosys").expect("a base path"),
+        max_concurrent_requests: std::num::NonZeroUsize::MIN,
+        max_waiting_requests: 0,
+        ..ServerSection::default()
+    };
+    let release = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    let entered = std::sync::Arc::new(tokio::sync::Notify::new());
+    let (gate, signal) = (
+        std::sync::Arc::clone(&release),
+        std::sync::Arc::clone(&entered),
+    );
+    let product = Router::new()
+        .route("/fhir/Patient/{id}", get(|| async { "ok" }))
+        .route(
+            "/held",
+            get(move || {
+                let (gate, signal) = (std::sync::Arc::clone(&gate), std::sync::Arc::clone(&signal));
+                async move {
+                    signal.notify_one();
+                    let _slot = gate.acquire().await.expect("the gate stays open");
+                    "held"
+                }
+            }),
+        );
+    let app = Stack::new(
+        product,
+        Health::new(Registry::default(), lifecycle),
+        &section,
+        StackPolicy::default(),
+    )
+    .into_router();
+    let held = runtime.spawn(
+        app.clone().oneshot(
+            http::Request::builder()
+                .uri("/ferrosys/held")
+                .body(Body::empty())
+                .expect("the request builds"),
+        ),
+    );
+    runtime.block_on(entered.notified());
+    assert_eq!(
+        StatusCode::SERVICE_UNAVAILABLE,
+        runtime.block_on(send(app.clone()))
+    );
+    let mut status = None;
+    let allocations =
+        allocation_counter::measure(|| status = Some(runtime.block_on(send(app.clone()))))
+            .count_total;
+    assert_eq!(Some(StatusCode::SERVICE_UNAVAILABLE), status);
+    release.add_permits(1);
+    let held = runtime.block_on(held).expect("the held request ends");
+    assert_eq!(
+        StatusCode::OK,
+        held.expect("the held request is served").status()
+    );
+    assert!(
+        allocations <= REFUSAL_CEILING,
+        "one refusal allocated {allocations} times, above the ceiling of {REFUSAL_CEILING}"
     );
 }
 

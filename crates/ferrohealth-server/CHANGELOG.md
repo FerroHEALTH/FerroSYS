@@ -10,6 +10,20 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- A refusal past the overload bound does less work (#554). Its request id is
+  minted into a buffer on the stack, where it took two heap allocations, its
+  `Retry-After` value is built once with the bound, and the `urn:uuid:`
+  instance of the default problem body is written from the minted id without
+  parsing it back.
+- The API security headers are built once, when the stack is built, and each
+  response starts from a copy of them, with the response's own headers
+  replacing any of the same name. Before, each header was looked up in the
+  response and inserted one by one. A route's own header still wins, and the
+  set is the same. Only the order on the wire changes: the security headers
+  now come first.
+
 ## [0.16.1] - 2026-12-03
 
 ### Changed

@@ -77,7 +77,7 @@ const WAIT_BUCKETS: [f64; 12] = [
 pub struct Admission {
     slots: Arc<Semaphore>,
     queue: Option<Queue>,
-    retry_after: Duration,
+    retry_after: HeaderValue,
     metrics: Option<Metrics>,
     exempt: Arc<[Box<str>]>,
     body: Option<RefusalBody>,
@@ -207,7 +207,7 @@ impl Admission {
         Self {
             slots: Arc::new(Semaphore::new(limit.get().min(Semaphore::MAX_PERMITS))),
             queue: None,
-            retry_after,
+            retry_after: HeaderValue::from(retry_seconds(retry_after)),
             metrics: None,
             exempt: Arc::new([]),
             body: None,
@@ -337,16 +337,17 @@ impl Admission {
         let mut response = match &self.body {
             Some(body) => {
                 let client = request_id::client_value(request.headers());
-                let server = request_id::mint_id(client.is_some());
+                let mut buffer = uuid::Uuid::encode_buffer();
+                let server = request_id::mint_into(&mut buffer);
                 let echoed = client.as_ref().and_then(|client| client.to_str().ok());
                 let mut response = crate::refusal::write(
                     body,
                     request.uri(),
-                    RequestIds::new(server.id(), echoed),
+                    RequestIds::new(server, echoed),
                     StatusCode::SERVICE_UNAVAILABLE,
                     BUSY,
                 );
-                let echoed = client.or_else(|| HeaderValue::from_str(server.id()).ok());
+                let echoed = client.or_else(|| HeaderValue::from_str(server).ok());
                 if let Some(echoed) = echoed {
                     response.headers_mut().insert(request_id::HEADER, echoed);
                 }
@@ -354,10 +355,9 @@ impl Admission {
             }
             None => crate::refusal::refused(StatusCode::SERVICE_UNAVAILABLE, BUSY),
         };
-        response.headers_mut().insert(
-            header::RETRY_AFTER,
-            HeaderValue::from(retry_seconds(self.retry_after)),
-        );
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, self.retry_after.clone());
         response
     }
 }

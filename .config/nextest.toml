@@ -12,3 +12,10 @@
 [[profile.default.overrides]]
 filter = '(package(ferrohealth-server) & binary(it) & test(/^stack::refusal_cost::/)) | (package(ferrohealth-perf) & binary(it) & test(/^ab::/))'
 threads-required = "num-test-threads"
+
+# The refusal cost writes its measured rounds to stderr, shown for a passing
+# run too, so each CI run records the margin the test held by (#554).
+# https://nexte.st/docs/configuration/per-test-overrides/
+[[profile.default.overrides]]
+filter = 'package(ferrohealth-server) & binary(it) & test(/^stack::refusal_cost::/)'
+success-output = "immediate"
