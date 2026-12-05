@@ -335,3 +335,80 @@ fn only_spans_of_the_service_crates_and_the_request_span_are_exported() {
         "another crate's span never leaves"
     );
 }
+
+/// A target that takes a millisecond over each write, so the writer thread
+/// lags the lines handed to it.
+#[derive(Clone, Default)]
+struct Slow(Capture);
+
+impl std::io::Write for Slow {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The telemetry whose console queue writes to `target`, and the writer of
+/// that queue.
+fn with_console(target: Slow) -> (Telemetry, crate::queue::QueueWriter<Slow>) {
+    let telemetry = telemetry();
+    let queue = crate::queue::Queue::start(target).expect("the thread starts");
+    let writer = crate::queue::QueueWriter(Arc::clone(&queue));
+    assert!(
+        telemetry.console.set(queue).is_ok(),
+        "the console is set once"
+    );
+    (telemetry, writer)
+}
+
+/// The lines the slow target holds, at most one per millisecond.
+const SLOW_LINES: usize = 200;
+
+#[test]
+fn dropping_the_telemetry_writes_every_queued_line() {
+    use std::io::Write as _;
+    use tracing_subscriber::fmt::MakeWriter as _;
+
+    let target = Slow::default();
+    let (telemetry, writer) = with_console(target.clone());
+    for i in 0..SLOW_LINES {
+        writeln!(writer.make_writer(), "line {i}").expect("a write");
+    }
+    drop(telemetry);
+    let text = target.0.text();
+    assert_eq!(
+        SLOW_LINES,
+        text.lines().count(),
+        "the drop returns once every queued line is written"
+    );
+}
+
+#[test]
+fn a_drop_after_the_shutdown_writes_nothing_twice() {
+    use std::io::Write as _;
+    use tracing_subscriber::fmt::MakeWriter as _;
+
+    let target = Slow::default();
+    let (telemetry, writer) = with_console(target.clone());
+    for i in 0..SLOW_LINES {
+        writeln!(writer.make_writer(), "line {i}").expect("a write");
+    }
+    telemetry.shutdown().expect("the shutdown");
+    writeln!(writer.make_writer(), "between").expect("a write");
+    drop(telemetry);
+    writeln!(writer.make_writer(), "after").expect("a write");
+    let text = target.0.text();
+    let expected: Vec<String> = (0..SLOW_LINES)
+        .map(|i| format!("line {i}"))
+        .chain(["between".to_owned(), "after".to_owned()])
+        .collect();
+    assert_eq!(
+        expected,
+        text.lines().collect::<Vec<_>>(),
+        "each line is written once, in order"
+    );
+}

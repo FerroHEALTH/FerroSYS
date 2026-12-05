@@ -104,6 +104,21 @@ where
     }
 }
 
+/// A queue of any target, as the telemetry that closes it holds it.
+pub(crate) trait Close: Send + Sync {
+    /// Writes every queued line, in order, and stops the writer thread.
+    fn close(&self);
+}
+
+impl<T> Close for Queue<T>
+where
+    T: Write + Send + 'static,
+{
+    fn close(&self) {
+        Queue::close(self);
+    }
+}
+
 /// Writes each line `receiver` hands over to `target`, flushing whenever the
 /// channel runs empty, until every sender is gone and the channel is drained.
 fn drain<T: Write>(receiver: &Receiver<Vec<u8>>, target: &Mutex<T>) {

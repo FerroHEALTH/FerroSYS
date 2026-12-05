@@ -10,6 +10,15 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Dropping `Telemetry` writes every console line queued before the drop,
+  with the same wait `Telemetry::shutdown` makes, so a `main` that returns on
+  an early error without calling `shutdown()` no longer loses its last
+  lines, often the one saying why it refused to start. A shutdown followed
+  by the drop writes each line once. Shared through an `Arc`, the telemetry
+  drains when its last owner lets go (#551).
+
 ## [0.6.1] - 2026-11-30
 
 ### Fixed

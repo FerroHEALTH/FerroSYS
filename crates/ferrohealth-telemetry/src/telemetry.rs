@@ -32,7 +32,7 @@ use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::{Layer, reload};
 
 use crate::console::{self, BoxedLayer};
-use crate::queue::{Queue, QueueWriter};
+use crate::queue::{Close, Queue, QueueWriter};
 use crate::section::{Filter, FilterError, Format, SampleRatio, TelemetrySection};
 
 /// The service the telemetry describes: the OpenTelemetry resource of every
@@ -246,13 +246,19 @@ pub enum InitError {
 /// `[telemetry.otlp]` and the `otlp` feature it also pushes metrics and
 /// exports spans. [`Telemetry::shutdown`] flushes both before the process
 /// exits.
+///
+/// Dropping it writes every console line queued before the drop, with the
+/// same wait [`Telemetry::shutdown`] makes, so a `main` that returns on an
+/// early error without the shutdown keeps its last lines. The handle is not
+/// `Clone`: shared through an [`Arc`], the drop runs once, when the last
+/// owner lets go.
 pub struct Telemetry {
     service: Service,
     meters: SdkMeterProvider,
     tracers: Option<SdkTracerProvider>,
     #[cfg(feature = "prometheus")]
     registry: prometheus::Registry,
-    console: OnceLock<Arc<Queue<io::Stdout>>>,
+    console: OnceLock<Arc<dyn Close>>,
 }
 
 impl fmt::Debug for Telemetry {
@@ -455,7 +461,7 @@ impl Telemetry {
     /// channel, so the thread that emits an event never waits on the stdout
     /// lock or its write. A full channel holds the emitter back until there
     /// is room, so no line is dropped. [`Telemetry::shutdown`] writes every
-    /// line queued before it.
+    /// line queued before it, and so does dropping the telemetry.
     ///
     /// # Errors
     ///
@@ -522,6 +528,19 @@ impl Telemetry {
                 source,
             });
         traces.and(metrics)
+    }
+}
+
+impl Drop for Telemetry {
+    /// Writes every console line queued so far, as [`Telemetry::shutdown`]
+    /// does; after a shutdown the queue is closed and nothing is written
+    /// twice. The providers stop on their own drop.
+    fn drop(&mut self) {
+        // NOTE: no specification governs this: our own design; a product that skips
+        // the shutdown on an early return still writes the line that says why.
+        if let Some(console) = self.console.get() {
+            console.close();
+        }
     }
 }
 
