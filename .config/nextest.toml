@@ -17,5 +17,5 @@ threads-required = "num-test-threads"
 # run too, so each CI run records the margin the test held by (#554).
 # https://nexte.st/docs/configuration/per-test-overrides/
 [[profile.default.overrides]]
-filter = 'package(ferrohealth-server) & binary(it) & test(/^stack::(refusal_cost|probe)::/)'
+filter = 'package(ferrohealth-server) & binary(it) & test(/^stack::refusal_cost::/)'
 success-output = "immediate"

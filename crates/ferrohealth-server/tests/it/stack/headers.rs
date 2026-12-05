@@ -90,6 +90,21 @@ async fn the_overload_refusal_carries_the_set() {
     let (status, headers, _) = get_status(app, "/ferrosys/fhir/Patient/7").await;
     assert_eq!(StatusCode::SERVICE_UNAVAILABLE, status);
     assert_set(&headers, "the 503");
+    let mut names: Vec<&str> = headers.keys().map(http::HeaderName::as_str).collect();
+    names.sort_unstable();
+    let mut contract: Vec<&str> = SET.iter().map(|(name, _)| *name).collect();
+    contract.extend([
+        "content-length",
+        "content-type",
+        "retry-after",
+        "x-request-id",
+    ]);
+    contract.sort_unstable();
+    assert_eq!(
+        contract, names,
+        "the 503 carries its body's headers, the wait, the request id and the set, and nothing \
+         of the routes behind the bound"
+    );
     held.await.expect("the held request ends");
 }
 
