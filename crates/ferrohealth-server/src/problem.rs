@@ -460,7 +460,11 @@ fn about_blank(status: StatusCode, detail: &str, request_id: &str) -> Response {
     let mut body = Vec::with_capacity(160 + detail.len());
     body.extend_from_slice(b"{\"detail\":");
     json_string(&mut body, detail);
-    if let Ok(id) = uuid::Uuid::try_parse(request_id) {
+    if is_lower_hyphenated(request_id) {
+        body.extend_from_slice(b",\"instance\":\"urn:uuid:");
+        body.extend_from_slice(request_id.as_bytes());
+        body.push(b'"');
+    } else if let Ok(id) = uuid::Uuid::try_parse(request_id) {
         body.extend_from_slice(b",\"instance\":\"");
         body.extend_from_slice(
             id.urn()
@@ -477,6 +481,17 @@ fn about_blank(status: StatusCode, detail: &str, request_id: &str) -> Response {
     }
     body.extend_from_slice(b",\"type\":\"about:blank\"}");
     answer(status, body)
+}
+
+/// Whether `id` is a UUID in the lower-case hyphenated form the server mints
+/// (RFC 9562 §4), which its URN carries as it is, so a refusal parses and
+/// encodes no id again.
+fn is_lower_hyphenated(id: &str) -> bool {
+    id.len() == uuid::fmt::Hyphenated::LENGTH
+        && id.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
+        })
 }
 
 /// Appends `text` to `body` as a JSON string, escaped as `serde_json`
@@ -698,6 +713,21 @@ mod tests {
                 StatusCode::from_u16(599).expect("a status"),
                 "no phrase",
                 "not a uuid",
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "upper case",
+                "67E55044-10B1-426F-9247-BB680E5FE0C8",
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "simple form",
+                "67e5504410b1426f9247bb680e5fe0c8",
+            ),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "a hyphen out of place",
+                "67e55044-10b1-426f-92470bb680e5fe0c8",
             ),
         ] {
             let fast = super::about_blank(status, detail, request_id);

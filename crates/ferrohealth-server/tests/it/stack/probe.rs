@@ -125,6 +125,26 @@ fn probe_refusal_steps() {
     each("headers_clone9", || {
         std::hint::black_box(full.clone());
     });
+    let mut template = HeaderMap::new();
+    for (name, value) in SET {
+        template.insert(name, HeaderValue::from_static(value));
+    }
+    each("template_clone_extend3", || {
+        let own = base();
+        let mut headers = template.clone();
+        headers.extend(own);
+        std::hint::black_box(headers);
+    });
+    let mut wide = HeaderMap::with_capacity(16);
+    for (name, value) in SET {
+        wide.insert(name, HeaderValue::from_static(value));
+    }
+    each("wide_template_clone_extend3", || {
+        let own = base();
+        let mut headers = wide.clone();
+        headers.extend(own);
+        std::hint::black_box(headers);
+    });
     each("extensions_insert_get", || {
         let mut extensions = http::Extensions::new();
         extensions.insert(Mark);

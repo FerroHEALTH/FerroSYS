@@ -298,5 +298,5 @@ fn wrap(
     // bound sees the matched route, passes the health family and leaves every fallback out.
     routes
         .route_layer(AdmissionLayer::new(admission))
-        .layer(ApiHeadersLayer(transport))
+        .layer(ApiHeadersLayer::new(transport))
 }
