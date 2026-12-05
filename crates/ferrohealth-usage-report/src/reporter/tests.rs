@@ -25,6 +25,8 @@ use crate::state::{DailyClaim, Instance, Store, StoreFuture};
 use crate::window::Counts;
 use crate::window::Window;
 
+mod tls;
+
 #[derive(Debug, serde::Serialize)]
 struct Status {
     lanes: Vec<&'static str>,
@@ -107,12 +109,15 @@ fn assert_valid(report: &Value) {
 }
 
 fn reporter(collector: &str, state_dir: &Path) -> Reporter<Pix> {
-    let section = UsageReportSection {
+    reporter_of(&UsageReportSection {
         endpoint: Endpoint::new(collector).expect("a loopback collector"),
         state_dir: Some(state_dir.to_path_buf()),
         ..UsageReportSection::default()
-    };
-    let prepared = prepare(&section, None).expect("the report runs");
+    })
+}
+
+fn reporter_of(section: &UsageReportSection) -> Reporter<Pix> {
+    let prepared = prepare(section, None).expect("the report runs");
     let window = Arc::new(Window::new(grouping));
     window.record(
         &Method::GET,
@@ -133,7 +138,7 @@ fn reporter(collector: &str, state_dir: &Path) -> Reporter<Pix> {
         Duration::from_millis(1),
     );
     Reporter::new(
-        &section,
+        section,
         Identity {
             version: "0.1.0".to_owned(),
             git_sha: "1a2b3c4".to_owned(),
