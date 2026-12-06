@@ -39,7 +39,6 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
 use axum::extract::Request;
@@ -48,27 +47,38 @@ use http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, STRICT_TRANSPORT_SECURITY,
     X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
-use http::{HeaderMap, HeaderName, HeaderValue};
+use http::{HeaderName, HeaderValue};
 
 /// The `Cross-Origin-Resource-Policy` header.
 const CROSS_ORIGIN_RESOURCE_POLICY: HeaderName =
     HeaderName::from_static("cross-origin-resource-policy");
 
-/// The headers every API response carries, with their values.
-const SET: [(HeaderName, &str); 6] = [
-    (CACHE_CONTROL, "no-store"),
-    (X_CONTENT_TYPE_OPTIONS, "nosniff"),
-    (REFERRER_POLICY, "strict-origin-when-cross-origin"),
-    (CROSS_ORIGIN_RESOURCE_POLICY, "same-site"),
-    (X_FRAME_OPTIONS, "DENY"),
+/// The headers every API response carries, with their values, built at
+/// compile time so a response copies each without allocating.
+static SET: [(HeaderName, HeaderValue); 6] = [
+    (CACHE_CONTROL, HeaderValue::from_static("no-store")),
+    (X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+    (
+        REFERRER_POLICY,
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    ),
+    (
+        CROSS_ORIGIN_RESOURCE_POLICY,
+        HeaderValue::from_static("same-site"),
+    ),
+    (X_FRAME_OPTIONS, HeaderValue::from_static("DENY")),
     (
         CONTENT_SECURITY_POLICY,
-        "default-src 'none'; frame-ancestors 'none'",
+        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
     ),
 ];
 
-/// One year, the `max-age` the OWASP Secure Headers Project names.
-const HSTS: &str = "max-age=31536000";
+/// `Strict-Transport-Security` for one year, the `max-age` the OWASP Secure
+/// Headers Project names.
+static HSTS: (HeaderName, HeaderValue) = (
+    STRICT_TRANSPORT_SECURITY,
+    HeaderValue::from_static("max-age=31536000"),
+);
 
 /// The marker [`exempt`] puts on a response.
 #[derive(Debug, Clone, Copy)]
@@ -107,24 +117,14 @@ pub(crate) struct Transport {
     pub(crate) tls: bool,
 }
 
-/// The layer the stack mounts outermost, with the headers it sets built
-/// once.
-#[derive(Debug, Clone)]
-pub(crate) struct ApiHeadersLayer(Arc<HeaderMap>);
+/// The layer the stack mounts outermost.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ApiHeadersLayer(Transport);
 
 impl ApiHeadersLayer {
     /// The layer for a listener of `transport`.
-    pub(crate) fn new(transport: Transport) -> Self {
-        // NOTE: no specification governs this: our own design; room for the set and a
-        // response's own headers, so no response grows the map it starts from.
-        let mut headers = HeaderMap::with_capacity(16);
-        for (name, value) in SET {
-            headers.insert(name, HeaderValue::from_static(value));
-        }
-        if transport.tls {
-            headers.insert(STRICT_TRANSPORT_SECURITY, HeaderValue::from_static(HSTS));
-        }
-        Self(Arc::new(headers))
+    pub(crate) const fn new(transport: Transport) -> Self {
+        Self(transport)
     }
 }
 
@@ -133,7 +133,7 @@ impl<S> tower::Layer<S> for ApiHeadersLayer {
 
     fn layer(&self, inner: S) -> Self::Service {
         ApiHeaders {
-            headers: Arc::clone(&self.0),
+            transport: self.0,
             inner,
         }
     }
@@ -142,7 +142,7 @@ impl<S> tower::Layer<S> for ApiHeadersLayer {
 /// The service of [`ApiHeadersLayer`].
 #[derive(Debug, Clone)]
 pub(crate) struct ApiHeaders<S> {
-    headers: Arc<HeaderMap>,
+    transport: Transport,
     inner: S,
 }
 
@@ -160,7 +160,7 @@ where
 
     fn call(&mut self, request: Request) -> Self::Future {
         ApiHeadersFuture {
-            headers: Arc::clone(&self.headers),
+            transport: self.transport,
             inner: self.inner.call(request),
         }
     }
@@ -169,7 +169,7 @@ where
 pin_project_lite::pin_project! {
     /// The future of [`ApiHeaders`].
     pub(crate) struct ApiHeadersFuture<F> {
-        headers: Arc<HeaderMap>,
+        transport: Transport,
         #[pin]
         inner: F,
     }
@@ -184,20 +184,25 @@ where
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.project();
         let response = ready!(this.inner.poll(cx))?;
-        Poll::Ready(Ok(set(this.headers, response)))
+        Poll::Ready(Ok(set(*this.transport, response)))
     }
 }
 
-/// Sets the headers of `set` that `response` lacks, unless it is exempt.
+/// Sets the headers `response` lacks, unless it is exempt.
 ///
-/// The response starts from a copy of `set` and its own headers replace any
-/// of the same name, every value kept (http 1 `HeaderMap`, `Extend`), which
-/// costs less than looking each header of `set` up in the response.
-fn set(set: &HeaderMap, mut response: Response) -> Response {
+/// Each header goes into the response's own map, where a header of the same
+/// name the response already carries wins. A copy of a static name or value
+/// allocates nothing (http 1 `HeaderName`, `HeaderValue`), so the only
+/// allocation is the one growth of the map that makes room for the set.
+fn set(transport: Transport, mut response: Response) -> Response {
     if response.extensions().get::<Exempt>().is_some() {
         return response;
     }
-    let own = std::mem::replace(response.headers_mut(), set.clone());
-    response.headers_mut().extend(own);
+    let hsts = transport.tls.then_some(&HSTS);
+    let headers = response.headers_mut();
+    headers.reserve(SET.len() + usize::from(transport.tls));
+    for (name, value) in SET.iter().chain(hsts) {
+        headers.entry(name).or_insert_with(|| value.clone());
+    }
     response
 }

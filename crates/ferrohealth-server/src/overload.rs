@@ -77,7 +77,7 @@ const WAIT_BUCKETS: [f64; 12] = [
 pub struct Admission {
     slots: Arc<Semaphore>,
     queue: Option<Queue>,
-    retry_after: HeaderValue,
+    retry_after: Arc<HeaderValue>,
     metrics: Option<Metrics>,
     exempt: Arc<[Box<str>]>,
     body: Option<RefusalBody>,
@@ -207,7 +207,7 @@ impl Admission {
         Self {
             slots: Arc::new(Semaphore::new(limit.get().min(Semaphore::MAX_PERMITS))),
             queue: None,
-            retry_after: HeaderValue::from(retry_seconds(retry_after)),
+            retry_after: Arc::new(HeaderValue::from(retry_seconds(retry_after))),
             metrics: None,
             exempt: Arc::new([]),
             body: None,
@@ -357,7 +357,7 @@ impl Admission {
         };
         response
             .headers_mut()
-            .insert(header::RETRY_AFTER, self.retry_after.clone());
+            .insert(header::RETRY_AFTER, HeaderValue::clone(&self.retry_after));
         response
     }
 }

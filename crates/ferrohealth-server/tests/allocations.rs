@@ -24,11 +24,25 @@ use ferrohealth_server::health::Health;
 use ferrohealth_server::section::{BasePath, ServerSection};
 use ferrohealth_server::stack::{Stack, StackPolicy};
 
-// NOTE: #428; the figure ferrohealth-server 0.12.0 measured for this request.
-const CEILING: u64 = 57;
+// NOTE: #570; the figure measured for this request, 56 in 0.16.1 and 57 in 0.16.2 and 0.12.0.
+const CEILING: u64 = 56;
 
-// NOTE: #554; the figure measured for one refusal past the bound, 40 before #554.
-const REFUSAL_CEILING: u64 = 37;
+// NOTE: #570; the bytes measured for this request on Linux (CI) and on macOS, which differ
+// by target; on macOS 0.16.1 took 12948 and 0.16.2 took 13715.
+#[cfg(target_os = "linux")]
+const CEILING_BYTES: u64 = 12_948;
+#[cfg(not(target_os = "linux"))]
+const CEILING_BYTES: u64 = 12_924;
+
+// NOTE: #570; the figure measured for one refusal past the bound, 40 before #554, 37 after.
+const REFUSAL_CEILING: u64 = 36;
+
+// NOTE: #570; the bytes measured for one refusal past the bound on Linux (CI) and on
+// macOS; on macOS 0.16.2 took 5610.
+#[cfg(target_os = "linux")]
+const REFUSAL_CEILING_BYTES: u64 = 4_827;
+#[cfg(not(target_os = "linux"))]
+const REFUSAL_CEILING_BYTES: u64 = 4_819;
 
 async fn send(app: Router) -> StatusCode {
     let response = app
@@ -70,13 +84,17 @@ fn one_admitted_request_allocates_no_more_than_the_ceiling() {
     assert_eq!(StatusCode::OK, runtime.block_on(send(app.clone())));
     let app = app.clone();
     let mut status = None;
-    let allocations =
-        allocation_counter::measure(|| status = Some(runtime.block_on(send(app)))).count_total;
+    let info = allocation_counter::measure(|| status = Some(runtime.block_on(send(app))));
+    let (allocations, bytes) = (info.count_total, info.bytes_total);
     let status = status.expect("the request ran");
     assert_eq!(StatusCode::OK, status);
     assert!(
         allocations <= CEILING,
         "one request allocated {allocations} times, above the ceiling of {CEILING}"
+    );
+    assert!(
+        bytes <= CEILING_BYTES,
+        "one request allocated {bytes} bytes, above the ceiling of {CEILING_BYTES}"
     );
 }
 
@@ -134,9 +152,8 @@ fn one_refusal_past_the_bound_allocates_no_more_than_its_ceiling() {
         runtime.block_on(send(app.clone()))
     );
     let mut status = None;
-    let allocations =
-        allocation_counter::measure(|| status = Some(runtime.block_on(send(app.clone()))))
-            .count_total;
+    let info = allocation_counter::measure(|| status = Some(runtime.block_on(send(app.clone()))));
+    let (allocations, bytes) = (info.count_total, info.bytes_total);
     assert_eq!(Some(StatusCode::SERVICE_UNAVAILABLE), status);
     release.add_permits(1);
     let held = runtime.block_on(held).expect("the held request ends");
@@ -147,6 +164,10 @@ fn one_refusal_past_the_bound_allocates_no_more_than_its_ceiling() {
     assert!(
         allocations <= REFUSAL_CEILING,
         "one refusal allocated {allocations} times, above the ceiling of {REFUSAL_CEILING}"
+    );
+    assert!(
+        bytes <= REFUSAL_CEILING_BYTES,
+        "one refusal allocated {bytes} bytes, above the ceiling of {REFUSAL_CEILING_BYTES}"
     );
 }
 
