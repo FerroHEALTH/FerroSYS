@@ -5,14 +5,16 @@
 //!
 //! Every line an event renders is handed over a bounded channel to one
 //! thread that writes the target, so the emitting thread never takes the
-//! target's lock or makes the write. A full channel holds the emitter back
+//! target's lock or makes the write. The thread joins every line queued when
+//! it wakes into one write, so a busy server makes one system call for many
+//! lines where it made one a line. A full channel holds the emitter back
 //! until there is room: no line is dropped, audit lines included.
 //! [`Queue::close`] writes every queued line, in order, and every later line
 //! is written on the emitting thread. No specification governs this: our own
 //! design.
 
 use std::io::{self, Write};
-use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::thread::{self, JoinHandle};
 
@@ -20,6 +22,10 @@ use tracing_subscriber::fmt::MakeWriter;
 
 /// The lines the channel holds before an emitter waits for room.
 const CAPACITY: usize = 16_384;
+
+/// The bytes of queued lines the writer thread joins into one write; a
+/// longer line is written whole on its own.
+const BATCH: usize = 64 * 1024;
 
 /// The writer thread of one target, and the channel to it.
 pub(crate) struct Queue<T> {
@@ -119,18 +125,25 @@ where
     }
 }
 
-/// Writes each line `receiver` hands over to `target`, flushing whenever the
+/// Writes each line `receiver` hands over to `target`, every line queued at
+/// that moment in one write of at most [`BATCH`] bytes, flushing whenever the
 /// channel runs empty, until every sender is gone and the channel is drained.
 fn drain<T: Write>(receiver: &Receiver<Vec<u8>>, target: &Mutex<T>) {
+    let mut batch = Vec::with_capacity(BATCH);
     while let Ok(first) = receiver.recv() {
         let mut target = target.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut line = first;
-        loop {
-            let _written = target.write_all(&line);
-            match receiver.try_recv() {
-                Ok(next) => line = next,
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
+        batch.extend_from_slice(&first);
+        while let Ok(next) = receiver.try_recv() {
+            if batch.len() + next.len() > BATCH {
+                let _written = target.write_all(&batch);
+                batch.clear();
             }
+            batch.extend_from_slice(&next);
+        }
+        let _written = target.write_all(&batch);
+        batch.clear();
+        if batch.capacity() > BATCH {
+            batch.shrink_to(BATCH);
         }
         let _flushed = target.flush();
     }
@@ -321,6 +334,61 @@ mod tests {
             "close returns once every line is written"
         );
         opener.join().expect("the opener ends");
+    }
+
+    /// A gated target that counts the writes it is given.
+    #[derive(Clone)]
+    struct Counted {
+        gated: Gated,
+        calls: Arc<Mutex<usize>>,
+    }
+
+    impl std::io::Write for Counted {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            *self.calls.lock().expect("the count lock") += 1;
+            self.gated.write(buf)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_lines_queued_while_the_target_is_busy_reach_it_in_one_write_each_batch() {
+        let shared = Shared::default();
+        let open = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+        let calls = Arc::new(Mutex::new(0));
+        let counted = Counted {
+            gated: Gated {
+                shared: shared.clone(),
+                open: Arc::clone(&open),
+            },
+            calls: Arc::clone(&calls),
+        };
+        let writer = QueueWriter(Queue::start(counted).expect("the thread starts"));
+        for i in 0..2_000 {
+            writeln!(writer.make_writer(), "queued {i:04}").expect("a write");
+        }
+        {
+            let (is_open, opened) = &*open;
+            *is_open.lock().expect("the gate lock") = true;
+            opened.notify_all();
+        }
+        writer.0.close();
+        let written = lines(&shared);
+        assert_eq!(2_000, written.len(), "every line arrives");
+        assert!(
+            written
+                .iter()
+                .enumerate()
+                .all(|(i, line)| *line == format!("queued {i:04}")),
+            "the lines keep their order"
+        );
+        // Each line is 12 bytes, so the 2,000 need one write for the line the
+        // thread woke on and one for each 64 KiB of the rest.
+        let count = *calls.lock().expect("the count lock");
+        assert!(count <= 3, "{count} writes for 2,000 lines");
     }
 
     #[test]
