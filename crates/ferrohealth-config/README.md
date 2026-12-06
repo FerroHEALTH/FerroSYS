@@ -83,7 +83,7 @@ console reads its configuration the same way, so an operator learns it once.
 
 ```toml
 [dependencies]
-ferrohealth-config = "=0.5.1"
+ferrohealth-config = "=0.5.2"
 ```
 
 ```rust

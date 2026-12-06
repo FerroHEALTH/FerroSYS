@@ -10,6 +10,16 @@ released by the tag `ferrohealth-config-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-06
+
+### Fixed
+
+- `libpq::TransportError::Unverified` states only the key, the `sslmode`
+  and that a host on the network asks for `sslmode=verify-full`. It no
+  longer names the production profile or an escape hatch, which a product
+  that judges under every profile, or has no escape hatch, does not have;
+  the product adds that context when it wraps the error (#577).
+
 ## [0.5.1] - 2026-12-06
 
 ### Added
@@ -344,7 +354,8 @@ released by the tag `ferrohealth-config-vX.Y.Z`.
   value and source, secrets shown as `***` through the types of
   `ferrohealth-secret` (#14).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.2...HEAD
+[0.5.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.1...ferrohealth-config-v0.5.2
 [0.5.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.0...ferrohealth-config-v0.5.1
 [0.5.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.4.5...ferrohealth-config-v0.5.0
 [0.4.5]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.4.4...ferrohealth-config-v0.4.5

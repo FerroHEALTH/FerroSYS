@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-config"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "ferrohealth-secret 0.2.2",
  "percent-encoding",
@@ -1406,7 +1406,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
  "clap",
- "ferrohealth-config 0.5.1",
+ "ferrohealth-config 0.5.2",
  "ferrohealth-secret 0.2.2",
  "ferrohealth-server",
  "ferrohealth-smart",
@@ -1466,7 +1466,7 @@ dependencies = [
  "clap",
  "criterion",
  "der 0.8.3",
- "ferrohealth-config 0.5.1",
+ "ferrohealth-config 0.5.2",
  "ferrohealth-health",
  "ferrohealth-secret 0.2.2",
  "ferrohealth-telemetry",
@@ -1532,7 +1532,7 @@ name = "ferrohealth-telemetry"
 version = "0.6.2"
 dependencies = [
  "axum",
- "ferrohealth-config 0.5.1",
+ "ferrohealth-config 0.5.2",
  "ferrohealth-secret 0.2.2",
  "http",
  "hyper-util",
@@ -1566,7 +1566,7 @@ name = "ferrohealth-usage-report"
 version = "0.8.0"
 dependencies = [
  "axum",
- "ferrohealth-config 0.5.1",
+ "ferrohealth-config 0.5.2",
  "ferrohealth-server",
  "ferrohealth-telemetry",
  "http",

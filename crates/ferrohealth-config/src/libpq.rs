@@ -198,10 +198,11 @@ impl Transport {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TransportError {
-    /// Under the production profile, the URL reaches a host on the network
-    /// with an `sslmode` short of `verify-full`.
+    /// The URL reaches a host on the network with an `sslmode` short of
+    /// `verify-full`. The message names no profile and no escape hatch, which
+    /// the product adds when it wraps the error.
     #[error(
-        "{key} names {}, which does not verify the server's certificate and host name (PostgreSQL 19 documentation, section 32.19, Table 32.1); the production profile asks for sslmode=verify-full, a loopback host or a Unix socket, or the unverified-transport escape hatch to accept it",
+        "{key} names {}, which does not verify the server's certificate and host name; a host on the network asks for sslmode=verify-full (PostgreSQL 19 documentation, section 32.19, Table 32.1)",
         Named(*mode)
     )]
     Unverified {
@@ -239,7 +240,7 @@ impl fmt::Display for Named {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             Some(mode) => write!(f, "sslmode={mode}"),
-            None => f.write_str("no sslmode, which libpq reads as prefer"),
+            None => f.write_str("no sslmode (libpq reads prefer)"),
         }
     }
 }
