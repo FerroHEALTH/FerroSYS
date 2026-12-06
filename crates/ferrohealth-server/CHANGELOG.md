@@ -10,6 +10,20 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- An admitted request allocates no more than it did in 0.16.1 (#570): 56
+  heap allocations and 12924 bytes in the crate's own allocation test,
+  where 0.16.2 took 57 and 13715 and 0.16.1 took 56 and 12948. The API
+  security headers are static again and go into the response's own header
+  map, which grows once to make room for them; 0.16.2 cloned a prebuilt map
+  into every response. The `Retry-After` value built once with the overload
+  bound is shared behind an `Arc`, so the admission that every request's
+  services carry is no larger than in 0.16.1. A refusal past the bound
+  keeps the gains of 0.16.2 and now takes 36 allocations, where it took
+  37. The security headers follow the response's own headers on the wire
+  again, as in 0.16.1.
+
 ## [0.16.2] - 2026-12-06
 
 ### Added
