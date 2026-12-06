@@ -38,8 +38,12 @@ rules (<https://doc.rust-lang.org/cargo/reference/semver.html>) count a
 `cargo-semver-checks`
 (<https://github.com/obi1kenobi/cargo-semver-checks>) holds that by machine:
 it builds the rustdoc of each crate and of its newest version on crates.io
-and refuses a break the manifest version does not allow. An unchanged
-version is checked as a change that breaks nothing. `scripts/checks/semver.sh`
+and refuses a break the manifest version does not allow. It runs every lint
+(`--release-type patch`) and names the level the change needs, and the step
+from the release must reach that level: left to infer the release type from
+the step, the judge skips every lint the step allows, which on a minor step of
+a `0.x` crate is all of them. An unchanged version answers a change that needs
+none. `scripts/checks/semver.sh`
 runs it at the version pinned in `docs/VERSIONS.md`, twice per crate: on the
 tool's default feature heuristic, and with `--only-explicit-features`, the
 API a product built with `default-features = false` compiles against (the
