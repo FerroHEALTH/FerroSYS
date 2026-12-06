@@ -89,19 +89,21 @@ fn production_refuses_every_mode_short_of_verify_full_to_a_network_host_in_the_k
 }
 
 #[test]
-fn the_refusal_names_the_mode_or_its_absence() {
+fn the_refusal_names_the_key_the_mode_and_the_rule_and_nothing_else() {
     let named = production("postgres://db.example.org/x?sslmode=require").unwrap_err();
-    assert!(
-        named.to_string().contains("names sslmode=require,"),
-        "{named}"
+    assert_eq!(
+        "db.url names sslmode=require, which does not verify the server's certificate and host name; a host on the network asks for sslmode=verify-full (PostgreSQL 19 documentation, section 32.19, Table 32.1)",
+        named.to_string()
     );
     let absent = production("postgres://db.example.org/x").unwrap_err();
-    assert!(
-        absent
-            .to_string()
-            .contains("names no sslmode, which libpq reads as prefer"),
-        "{absent}"
+    assert_eq!(
+        "db.url names no sslmode (libpq reads prefer), which does not verify the server's certificate and host name; a host on the network asks for sslmode=verify-full (PostgreSQL 19 documentation, section 32.19, Table 32.1)",
+        absent.to_string()
     );
+    for message in [named.to_string(), absent.to_string()] {
+        assert!(!message.contains("profile"), "{message}");
+        assert!(!message.contains("escape hatch"), "{message}");
+    }
 }
 
 #[test]
