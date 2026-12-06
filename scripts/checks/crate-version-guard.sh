@@ -35,14 +35,14 @@ self_test() {
   # rustls on $4 and axum on $5, with rustls and axum declared public unless
   # $6 names the declaration to write instead.
   state() {
-    local declared="${6-\"rustls\", \"axum\"}"
-    printf '[workspace]\nmembers = ["crates/demo"]\n\n[workspace.dependencies]\nferrohealth-demo = "%s"\nserde = "%s"\nrustls = { version = "%s", default-features = false }\n' "$2" "$3" "$4" > "$tmp/repo/Cargo.toml"
-    printf '[package]\nname = "demo"\nversion = "%s"\n\n[package.metadata.ferrohealth]\npublic-dependencies = [%s]\n\n[dependencies]\nferrohealth-demo.workspace = true\nserde = { workspace = true, optional = true }\nrustls.workspace = true\naxum = { version = "%s", default-features = false }\n' "$1" "$declared" "$5" > "$tmp/repo/crates/demo/Cargo.toml"
-    printf '[[package]]\nname = "demo"\nversion = "%s"\n' "$1" > "$tmp/repo/Cargo.lock"
-    grep -qF "## [$1]" "$tmp/repo/crates/demo/CHANGELOG.md" 2> /dev/null ||
-      printf '## [%s]\n' "$1" >> "$tmp/repo/crates/demo/CHANGELOG.md"
+    local version="$1" demo="$2" serde="$3" rustls="$4" axum="$5" declared="${6-\"rustls\", \"axum\"}"
+    printf '[workspace]\nmembers = ["crates/demo"]\n\n[workspace.dependencies]\nferrohealth-demo = "%s"\nserde = "%s"\nrustls = { version = "%s", default-features = false }\n' "$demo" "$serde" "$rustls" > "$tmp/repo/Cargo.toml"
+    printf '[package]\nname = "demo"\nversion = "%s"\n\n[package.metadata.ferrohealth]\npublic-dependencies = [%s]\n\n[dependencies]\nferrohealth-demo.workspace = true\nserde = { workspace = true, optional = true }\nrustls.workspace = true\naxum = { version = "%s", default-features = false }\n' "$version" "$declared" "$axum" > "$tmp/repo/crates/demo/Cargo.toml"
+    printf '[[package]]\nname = "demo"\nversion = "%s"\n' "$version" > "$tmp/repo/Cargo.lock"
+    grep -qF "## [$version]" "$tmp/repo/crates/demo/CHANGELOG.md" 2> /dev/null ||
+      printf '## [%s]\n' "$version" >> "$tmp/repo/crates/demo/CHANGELOG.md"
     t_git add -A
-    t_git commit -qm "demo $1 on ferrohealth-demo $2, serde $3, rustls $4, axum $5"
+    t_git commit -qm "demo $version on ferrohealth-demo $demo, serde $serde, rustls $rustls, axum $axum"
   }
   expect() {
     local want="$1" label="$2" got=0

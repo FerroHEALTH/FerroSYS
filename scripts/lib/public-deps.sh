@@ -48,10 +48,12 @@ declared_public() {
 # Whether crate $1 is a public dependency of the crates of this workspace,
 # given the declared third-party names $2, one per line.
 public_dependency() {
-  case "$1" in
+  local name="$1" declared="$2"
+  case "$name" in
     ferrohealth-*) return 0 ;;
+    *) ;;
   esac
-  [[ -f "crates/$1/Cargo.toml" ]] || grep -qxF -- "$1" <<<"$2"
+  [[ -f "crates/$name/Cargo.toml" ]] || grep -qxF -- "$name" <<<"$declared"
 }
 
 # The compatibility line of requirement $1, as Cargo reads a caret or an exact
@@ -74,6 +76,7 @@ compat_line() {
 # from the `[workspace.dependencies]` table of the root manifest $1. An entry
 # without a version (path-only) is left out.
 manifest_requirements() {
+  local root="$1" member="$2"
   awk '
     function requirement(line, s) {
       if (match(line, /version[[:space:]]*=[[:space:]]*"[^"]*"/) ||
@@ -99,7 +102,7 @@ manifest_requirements() {
       }
     }
     END { for (n in used) if (used[n] != "") print n, used[n] }
-  ' "$1" "$2"
+  ' "$root" "$member"
 }
 
 # The sorted `name line` pairs of the public dependencies among the
@@ -117,7 +120,8 @@ public_lines() {
 # added or removed is left out: an added one breaks nothing, and a removed
 # one leaves items cargo-semver-checks sees go.
 moved_lines() {
-  LC_ALL=C join <(printf '%s\n' "$1") <(printf '%s\n' "$2") |
+  local before="$1" after="$2"
+  LC_ALL=C join <(printf '%s\n' "$before") <(printf '%s\n' "$after") |
     awk '$2 != $3 { printf "%s%s %s->%s", sep, $1, $2, $3; sep = ", " }'
 }
 
@@ -125,5 +129,6 @@ moved_lines() {
 # line of version $1: the next compatibility line, at patch 0 (SemVer 2.0.0
 # §7, a minor version resets the patch).
 answers_move() {
-  [[ "$(compat_line "$1")" != "$(compat_line "$2")" && "${2##*.}" == "0" ]]
+  local from="$1" to="$2"
+  [[ "$(compat_line "$from")" != "$(compat_line "$to")" && "${to##*.}" == "0" ]]
 }

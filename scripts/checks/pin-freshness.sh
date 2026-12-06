@@ -94,7 +94,8 @@ image_tags() {
 
 # The newest release tag of the GitHub repository $1.
 newest_release() {
-  gh api "repos/$1/releases/latest" --jq '.tag_name'
+  local repository="$1"
+  gh api "repos/$repository/releases/latest" --jq '.tag_name'
 }
 
 # Reads every CI tool pin: a tool taiki-e/install-action installs against the
@@ -122,6 +123,7 @@ tools_check() {
     case "$line" in
       STALE*) stale=1 ;;
       UNREADABLE*) unreadable=1 ;;
+      *) ;;
     esac
   done < <(install_action_pins "${scanned[@]}")
   while IFS=$'\t' read -r image repo; do
@@ -147,8 +149,9 @@ tools_check() {
 tools_self_test() {
   local failures=0 scratch got
   check() {
-    if [[ "$2" != "$1" ]]; then
-      printf 'pin-freshness: self-test: %s gave "%s", wanted "%s"\n' "$3" "$2" "$1" >&2
+    local want="$1" actual="$2" label="$3"
+    if [[ "$actual" != "$want" ]]; then
+      printf 'pin-freshness: self-test: %s gave "%s", wanted "%s"\n' "$label" "$actual" "$want" >&2
       failures=$((failures + 1))
     fi
   }
