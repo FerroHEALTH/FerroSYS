@@ -54,7 +54,8 @@ valid_tag() {
 # pre_release TAG: whether TAG carries a pre-release suffix after its
 # version (SemVer 2.0.0 §9); a hyphen inside the crate name is no suffix.
 pre_release() {
-  [[ "$1" =~ -v[0-9]+\.[0-9]+\.[0-9]+- ]]
+  local tag="$1"
+  [[ "$tag" =~ -v[0-9]+\.[0-9]+\.[0-9]+- ]]
 }
 
 # find_milestone REPO TAG: prints "<number> <state>" of the milestone titled

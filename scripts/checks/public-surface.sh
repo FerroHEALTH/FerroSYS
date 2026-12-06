@@ -43,6 +43,7 @@ guard_known_flags "$grammar" "--self-test" "$@"
 # The library names of the crates the API in the rustdoc JSON $1 names items
 # of, one per line.
 surface() {
+  local document="$1"
   jq -r '
     . as $d
     | [ .index[]
@@ -54,7 +55,7 @@ surface() {
         | $d.external_crates[.crate_id | tostring].name ]
     | unique
     | map(select(IN("core", "alloc", "std", "proc_macro", "test") | not))
-    | .[]' "$1"
+    | .[]' "$document"
 }
 
 # How package $2 reaches each library name on stdin, from the `cargo metadata`
@@ -62,7 +63,8 @@ surface() {
 # `via <lib> <package> <alias> <source dir>` for each direct normal dependency
 # that depends on it under `alias`, and `none <lib>` when neither holds.
 attribution() {
-  jq -r --arg pkg "$2" --argjson surface "$(jq -R . | jq -s .)" '
+  local metadata="$1" package="$2"
+  jq -r --arg pkg "$package" --argjson surface "$(jq -R . | jq -s .)" '
     def lib: [.targets[] | select(.kind | any(. == "lib" or . == "rlib" or . == "dylib" or . == "proc-macro"))] | first;
     (.packages | map(lib as $l | {key: .id, value: {name, lib: ($l.name // "" | gsub("-"; "_")), src: ($l.src_path // "" | sub("/[^/]*$"; ""))}}) | from_entries) as $p
     | (.resolve.nodes | map({key: .id, value: [.deps[] | select(.dep_kinds | any(.kind == null)) | {pkg, name}]}) | from_entries) as $n
@@ -75,7 +77,7 @@ attribution() {
         [$direct[] | . as $d | ($n[$d.pkg] // [])[] | select($p[.pkg].lib == $x)
           | "via \($x) \($p[$d.pkg].name) \(.name) \($p[$d.pkg].src)"] as $via
         | if ($via | length) > 0 then $via[] else "none \($x)" end
-      end' "$1"
+      end' "$metadata"
 }
 
 # The packages the attribution lines on stdin name as public dependencies,
@@ -98,6 +100,10 @@ required() {
         fi
         ;;
       none) reached="$reached$lib"$'\n' ;;
+      *)
+        echo "public-surface: an attribution line of kind '$kind'" >&2
+        return 1
+        ;;
     esac
   done
   while read -r lib; do

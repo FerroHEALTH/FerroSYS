@@ -79,12 +79,13 @@ done
 # Prints the armored block that follows the heading line $2 in $1, without
 # the three-space indent of the RFC text.
 extract() {
-  awk -v heading="$2" '
+  local file="$1" heading="$2"
+  awk -v heading="$heading" '
     $0 == heading { found = 1; next }
     found && /-----BEGIN PGP/ { inside = 1 }
     inside { sub(/^   /, ""); print }
     inside && /-----END PGP/ { exit }
-  ' "$1"
+  ' "$file"
 }
 
 mkdir -p "$tmp/vectors"

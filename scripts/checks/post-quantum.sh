@@ -33,7 +33,8 @@ readonly BADGE=conformance/badges/post-quantum.json
 
 # The data rows of inventory $1, without its comments and its header.
 rows_of() {
-  grep -vE '^(#|$)' "$1" | tail -n +2
+  local inventory="$1"
+  grep -vE '^(#|$)' "$inventory" | tail -n +2
 }
 
 # Fails for each repository path a location of inventory $1 names that the
@@ -58,15 +59,17 @@ locations_of() {
 
 # The markdown table inventory $1 implies.
 table_of() {
+  local inventory="$1"
   echo '| Use | Algorithm | Safe | Post-quantum standard | Location |'
   echo '|---|---|---|---|---|'
-  rows_of "$1" | awk -F'\t' '{ printf "| %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5 }'
+  rows_of "$inventory" | awk -F'\t' '{ printf "| %s | %s | %s | %s | `%s` |\n", $1, $2, $3, $4, $5 }'
 }
 
 # The table of page $1: the lines from its header row to the first line that
 # is no table row.
 page_table() {
-  awk '/^\| Use \| Algorithm \|/ { inside = 1 } inside && !/^\|/ { exit } inside { print }' "$1"
+  local page="$1"
+  awk '/^\| Use \| Algorithm \|/ { inside = 1 } inside && !/^\|/ { exit } inside { print }' "$page"
 }
 
 # Rewrites the table of page $1 from inventory $2 under update, else
