@@ -12,7 +12,9 @@ own `status`.
 
 - `section::UsageReportSection` is the `[usage_report]` section: the off
   switch, the collector (`https`, or `http` to loopback, with no userinfo),
-  the state directory and the deployment kind. A CI run sends nothing.
+  the state directory, the deployment kind and `min_version`, the oldest
+  TLS version the report speaks: TLS 1.3 alone, X25519MLKEM768 first,
+  unless lowered to `"1.2"`. A CI run sends nothing.
   Feature `schema` derives `schemars::JsonSchema` on it and every type it
   holds, for a product that generates its configuration reference.
 - `state::StateDir` creates the instance id once under `state_dir` and reads
@@ -44,7 +46,7 @@ own `status`.
 
 ```toml
 [dependencies]
-ferrohealth-usage-report = "=0.7.0"
+ferrohealth-usage-report = "=0.8.0"
 ```
 
 Pin the version exactly, as every FerroHEALTH product does.
