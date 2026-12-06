@@ -30,6 +30,8 @@ mod fetch;
 mod gate;
 mod ocsp;
 mod signature;
+#[cfg(test)]
+mod tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -289,7 +291,8 @@ impl RevocationCheck {
     /// platform's left out), and `identity`, the client certificate chain
     /// and private key in one PEM that the link presents when one is set;
     /// the link speaks TLS from `min_version` on, with the listener's
-    /// cipher suites.
+    /// cipher suites. A CRL or OCSP source an `https` URL names is asked at
+    /// the same versions and suites, its chain verified by the platform.
     ///
     /// # Errors
     ///
@@ -375,7 +378,7 @@ impl RevocationCheck {
         };
         let cleared = Arc::new(Cleared::default());
         let gate = Arc::new(Gate::new(webpki, Arc::clone(&cleared)));
-        let gated = ClientConfig::builder_with_provider(provider)
+        let gated = ClientConfig::builder_with_provider(Arc::clone(&provider))
             .with_protocol_versions(versions)
             .map_err(RevocationSetupError::Tls)?
             .dangerous()
@@ -386,10 +389,19 @@ impl RevocationCheck {
                 .with_client_auth_cert(chain, key)
                 .map_err(RevocationSetupError::Tls)?,
         };
+        let sources = ClientConfig::builder_with_provider(Arc::clone(&provider))
+            .with_protocol_versions(versions)
+            .map_err(RevocationSetupError::Tls)?
+            .dangerous()
+            .with_custom_certificate_verifier(
+                crate::tls::platform_verifier(provider).map_err(RevocationSetupError::Tls)?,
+            )
+            .with_no_client_auth();
         // NOTE: no specification governs this: our own design; a CRL or OCSP source
         // is asked with no redirect, so it answers from where the certificate names.
         let fetch = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .tls_backend_preconfigured(sources)
             .build()
             .map_err(RevocationSetupError::Client)?;
         Ok(Self {

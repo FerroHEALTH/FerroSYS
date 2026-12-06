@@ -614,3 +614,75 @@ fn a_client_of_this_crate_still_connects_to_a_classical_only_server() {
         negotiated(client, server)
     );
 }
+
+/// What an in-memory handshake between `client` and `server` agreed on, or
+/// the error either side ended it with.
+fn agreed_version(
+    client: Arc<ClientConfig>,
+    server: Arc<ServerConfig>,
+) -> Result<rustls::ProtocolVersion, rustls::Error> {
+    let name = ServerName::try_from("localhost").expect("a name");
+    let mut client = ClientConnection::new(client, name).expect("the client starts");
+    let mut server = ServerConnection::new(server).expect("the server starts");
+    while client.is_handshaking() || server.is_handshaking() {
+        let mut wire = Vec::new();
+        client.write_tls(&mut wire).expect("the client writes");
+        server
+            .read_tls(&mut wire.as_slice())
+            .expect("the server reads");
+        let processed = server.process_new_packets();
+        wire.clear();
+        server.write_tls(&mut wire).expect("the server writes");
+        client
+            .read_tls(&mut wire.as_slice())
+            .expect("the client reads");
+        client.process_new_packets()?;
+        processed?;
+    }
+    Ok(client.protocol_version().expect("a version"))
+}
+
+#[test]
+fn the_healthcheck_speaks_the_versions_its_listener_speaks() {
+    let files = Files::new();
+    let tls12_only = Arc::new(
+        ServerConfig::builder_with_provider(provider())
+            .with_protocol_versions(&[&rustls::version::TLS12])
+            .expect("the versions")
+            .with_no_client_auth()
+            .with_single_cert(
+                super::chain("leaf", &files.path("server.pem")).expect("the chain reads"),
+                super::private_key("key", &files.path("server.key")).expect("the key reads"),
+            )
+            .expect("the identity"),
+    );
+    let healthcheck = |min_version| {
+        let section = TlsSection {
+            min_version,
+            ..files.section(ClientAuth::None, false)
+        };
+        HealthcheckTls::read_of(&section, TlsKeys::SERVER)
+            .expect("the leaf reads")
+            .config()
+    };
+    let refused = agreed_version(
+        healthcheck(ferrohealth_config::tls::TlsVersion::Tls13),
+        Arc::clone(&tls12_only),
+    );
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(
+        Ok(rustls::ProtocolVersion::TLSv1_2),
+        agreed_version(
+            healthcheck(ferrohealth_config::tls::TlsVersion::Tls12),
+            tls12_only
+        )
+    );
+}
+
+#[cfg(feature = "revocation")]
+#[test]
+fn the_platform_verifier_is_built_once_and_shared() {
+    let first = super::platform_verifier(provider()).expect("a verifier");
+    let again = super::platform_verifier(provider()).expect("a verifier");
+    assert!(Arc::ptr_eq(&first, &again), "the system store is read once");
+}

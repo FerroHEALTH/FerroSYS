@@ -4,10 +4,11 @@
 //! The listener's TLS, and the TLS the healthcheck speaks to it.
 //!
 //! The listener serves the certificate chain and the private key
-//! `[server.tls]` names, TLS 1.3 and 1.2 (RFC 8446, RFC 5246) over rustls
-//! with the aws-lc-rs provider, offering HTTP/2 and HTTP/1.1 by ALPN
-//! (RFC 7301). It prefers TLS 1.3 and offers only the four forward-secret
-//! TLS 1.2 cipher suites RFC 9325 §4.2 recommends (BCP 195). Its TLS 1.3 key
+//! `[server.tls]` names over rustls with the aws-lc-rs provider, offering
+//! HTTP/2 and HTTP/1.1 by ALPN (RFC 7301). It speaks TLS 1.3 alone
+//! (RFC 8446) unless `min_version` is lowered to `"1.2"`, which adds TLS 1.2
+//! (RFC 5246) with only the four forward-secret cipher suites RFC 9325 §4.2
+//! recommends (BCP 195). Its TLS 1.3 key
 //! exchange prefers the post-quantum hybrid X25519MLKEM768 (RFC 10024) and
 //! takes X25519, P-256 or P-384 from a peer without it. It asks a
 //! client certificate as `client_auth` says, verified against
@@ -19,7 +20,8 @@
 //!
 //! The healthcheck asks over loopback, where the listener's certificate
 //! names no address it connects to, so it accepts exactly the leaf
-//! certificate the listener's own file holds and no other.
+//! certificate the listener's own file holds and no other, at the versions
+//! the listener speaks.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -208,6 +210,27 @@ pub fn provider() -> Arc<CryptoProvider> {
         cipher_suite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
     ]);
     Arc::new(provider)
+}
+
+/// The platform's verifier over `provider`, built on its first use in this
+/// process and shared after, since on Linux each build reads the whole
+/// system root store (#372).
+///
+/// # Errors
+///
+/// Returns the error of `Verifier::new` when the platform verifier cannot be
+/// built.
+#[cfg(feature = "revocation")]
+pub(crate) fn platform_verifier(
+    provider: Arc<CryptoProvider>,
+) -> Result<Arc<rustls_platform_verifier::Verifier>, rustls::Error> {
+    static BUILT: std::sync::OnceLock<Arc<rustls_platform_verifier::Verifier>> =
+        std::sync::OnceLock::new();
+    if let Some(verifier) = BUILT.get() {
+        return Ok(Arc::clone(verifier));
+    }
+    let verifier = Arc::new(rustls_platform_verifier::Verifier::new(provider)?);
+    Ok(Arc::clone(BUILT.get_or_init(|| verifier)))
 }
 
 /// Reads the private key in the PEM file `path`, the value of `key`.
@@ -424,7 +447,7 @@ impl HealthcheckTls {
             algorithms: provider.signature_verification_algorithms,
         };
         let builder = ClientConfig::builder_with_provider(provider)
-            .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+            .with_protocol_versions(protocol_versions(section.min_version))
             .map_err(TlsError::Config)?
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(pinned));
