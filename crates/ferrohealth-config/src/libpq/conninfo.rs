@@ -5,7 +5,9 @@
 //! `host`, `hostaddr` and `sslmode`, from the URI form and the keyword/value
 //! form (PostgreSQL 19 documentation, section 32.1.1).
 
+use std::iter::Peekable;
 use std::net::IpAddr;
+use std::str::Chars;
 
 use percent_encoding::percent_decode_str;
 
@@ -135,7 +137,7 @@ fn keywords(text: &str) -> Result<Vec<(String, String)>, &'static str> {
     let mut pairs = Vec::new();
     let mut chars = text.chars().peekable();
     loop {
-        while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        skip_whitespace(&mut chars);
         if chars.peek().is_none() {
             return Ok(pairs);
         }
@@ -150,32 +152,50 @@ fn keywords(text: &str) -> Result<Vec<(String, String)>, &'static str> {
         {
             return Err("a keyword libpq does not read");
         }
-        while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        skip_whitespace(&mut chars);
         if chars.next() != Some('=') {
             return Err("a keyword without =");
         }
-        while chars.next_if(|c| c.is_whitespace()).is_some() {}
-        let mut value = String::new();
-        if chars.next_if_eq(&'\'').is_some() {
-            loop {
-                match chars.next() {
-                    Some('\'') => break,
-                    Some('\\') => value.push(chars.next().ok_or("an unterminated quoted value")?),
-                    Some(c) => value.push(c),
-                    None => return Err("an unterminated quoted value"),
-                }
-            }
+        skip_whitespace(&mut chars);
+        let value = if chars.next_if_eq(&'\'').is_some() {
+            quoted_value(&mut chars)?
         } else {
-            while let Some(c) = chars.next_if(|c| !c.is_whitespace()) {
-                value.push(if c == '\\' {
-                    chars.next().unwrap_or(c)
-                } else {
-                    c
-                });
-            }
-        }
+            bare_value(&mut chars)
+        };
         pairs.push((keyword, value));
     }
+}
+
+/// Moves `chars` past the whitespace at its head.
+fn skip_whitespace(chars: &mut Peekable<Chars<'_>>) {
+    while chars.next_if(|c| c.is_whitespace()).is_some() {}
+}
+
+/// The rest of a value whose opening quote `chars` has passed, up to and
+/// past its closing quote.
+fn quoted_value(chars: &mut Peekable<Chars<'_>>) -> Result<String, &'static str> {
+    let mut value = String::new();
+    loop {
+        match chars.next() {
+            Some('\'') => return Ok(value),
+            Some('\\') => value.push(chars.next().ok_or("an unterminated quoted value")?),
+            Some(c) => value.push(c),
+            None => return Err("an unterminated quoted value"),
+        }
+    }
+}
+
+/// A bare value: the characters up to the next whitespace.
+fn bare_value(chars: &mut Peekable<Chars<'_>>) -> String {
+    let mut value = String::new();
+    while let Some(c) = chars.next_if(|c| !c.is_whitespace()) {
+        value.push(if c == '\\' {
+            chars.next().unwrap_or(c)
+        } else {
+            c
+        });
+    }
+    value
 }
 
 /// Whether `host` names a Unix socket directory, an abstract socket,

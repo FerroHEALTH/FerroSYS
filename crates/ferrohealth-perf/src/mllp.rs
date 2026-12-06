@@ -227,7 +227,7 @@ impl Message {
 pub fn judge_ack(ack: &[u8], control_id: &str) -> Result<(), String> {
     let separator = ack
         .strip_prefix(b"MSH")
-        .and_then(|rest| rest.first())
+        .and_then(<[u8]>::first)
         .copied()
         .unwrap_or(b'|');
     let msa = ack
