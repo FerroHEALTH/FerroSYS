@@ -1348,6 +1348,20 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 [[package]]
 name = "ferrohealth-config"
 version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "380c54a473a4612b306ae957db843d742680bca0376ed0de7cff434885f87e9e"
+dependencies = [
+ "ferrohealth-secret 0.2.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "percent-encoding",
+ "serde",
+ "thiserror",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "ferrohealth-config"
+version = "0.5.1"
 dependencies = [
  "ferrohealth-secret 0.2.2",
  "percent-encoding",
@@ -1358,20 +1372,7 @@ dependencies = [
  "thiserror",
  "toml",
  "tracing",
-]
-
-[[package]]
-name = "ferrohealth-config"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "380c54a473a4612b306ae957db843d742680bca0376ed0de7cff434885f87e9e"
-dependencies = [
- "ferrohealth-secret 0.2.2 (registry+https://github.com/rust-lang/crates.io-index)",
- "percent-encoding",
- "serde",
- "thiserror",
- "toml",
- "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1405,7 +1406,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
  "clap",
- "ferrohealth-config 0.5.0",
+ "ferrohealth-config 0.5.1",
  "ferrohealth-secret 0.2.2",
  "ferrohealth-server",
  "ferrohealth-smart",
@@ -1465,7 +1466,7 @@ dependencies = [
  "clap",
  "criterion",
  "der 0.8.3",
- "ferrohealth-config 0.5.0",
+ "ferrohealth-config 0.5.1",
  "ferrohealth-health",
  "ferrohealth-secret 0.2.2",
  "ferrohealth-telemetry",
@@ -1511,7 +1512,7 @@ dependencies = [
  "argon2 0.6.0",
  "aws-lc-rs",
  "base64 0.23.1",
- "ferrohealth-config 0.5.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "ferrohealth-config 0.5.0",
  "ferrohealth-secret 0.2.2 (registry+https://github.com/rust-lang/crates.io-index)",
  "http",
  "jiff",
@@ -1531,7 +1532,7 @@ name = "ferrohealth-telemetry"
 version = "0.6.2"
 dependencies = [
  "axum",
- "ferrohealth-config 0.5.0",
+ "ferrohealth-config 0.5.1",
  "ferrohealth-secret 0.2.2",
  "http",
  "hyper-util",
@@ -1565,7 +1566,7 @@ name = "ferrohealth-usage-report"
 version = "0.8.0"
 dependencies = [
  "axum",
- "ferrohealth-config 0.5.0",
+ "ferrohealth-config 0.5.1",
  "ferrohealth-server",
  "ferrohealth-telemetry",
  "http",
