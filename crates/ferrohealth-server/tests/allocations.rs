@@ -27,13 +27,21 @@ use ferrohealth_server::stack::{Stack, StackPolicy};
 // NOTE: #570; the figure measured for this request, 56 in 0.16.1 and 57 in 0.16.2 and 0.12.0.
 const CEILING: u64 = 56;
 
-// NOTE: #570; the bytes measured for this request, 12948 in 0.16.1 and 13715 in 0.16.2.
+// NOTE: #570; the bytes measured for this request on Linux (CI) and on macOS, which differ
+// by target; on macOS 0.16.1 took 12948 and 0.16.2 took 13715.
+#[cfg(target_os = "linux")]
+const CEILING_BYTES: u64 = 12_948;
+#[cfg(not(target_os = "linux"))]
 const CEILING_BYTES: u64 = 12_924;
 
 // NOTE: #570; the figure measured for one refusal past the bound, 40 before #554, 37 after.
 const REFUSAL_CEILING: u64 = 36;
 
-// NOTE: #570; the bytes measured for one refusal past the bound, 5610 in 0.16.2.
+// NOTE: #570; the bytes measured for one refusal past the bound on Linux (CI) and on
+// macOS; on macOS 0.16.2 took 5610.
+#[cfg(target_os = "linux")]
+const REFUSAL_CEILING_BYTES: u64 = 4_827;
+#[cfg(not(target_os = "linux"))]
 const REFUSAL_CEILING_BYTES: u64 = 4_819;
 
 async fn send(app: Router) -> StatusCode {

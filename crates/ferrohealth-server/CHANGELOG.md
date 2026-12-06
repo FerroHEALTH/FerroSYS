@@ -13,8 +13,8 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 ### Fixed
 
 - An admitted request allocates no more than it did in 0.16.1 (#570): 56
-  heap allocations and 12924 bytes in the crate's own allocation test,
-  where 0.16.2 took 57 and 13715 and 0.16.1 took 56 and 12948. The API
+  heap allocations and 12924 bytes in the crate's own allocation test on
+  macOS, where 0.16.2 took 57 and 13715 and 0.16.1 took 56 and 12948. The API
   security headers are static again and go into the response's own header
   map, which grows once to make room for them; 0.16.2 cloned a prebuilt map
   into every response. The `Retry-After` value built once with the overload
