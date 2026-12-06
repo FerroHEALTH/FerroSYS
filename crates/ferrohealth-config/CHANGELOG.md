@@ -10,6 +10,22 @@ released by the tag `ferrohealth-config-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-06
+
+### Added
+
+- `libpq::judge_transport(key, url, profile, unverified_transport)`: the
+  PostgreSQL transport rule every product holds its database URL to. Under
+  `libpq::Profile::Production` it refuses a host on the network reached
+  with `sslmode` `disable`, `allow`, `prefer`, `require`, `verify-ca` or
+  none, with `libpq::TransportError::Unverified` naming the key and the
+  mode, and passes `verify-full`, a loopback host (IPv4, IPv6,
+  `localhost`) and a Unix socket. It reads the URL form and the
+  keyword/value form, judges a `hostaddr` in place of its `host`, and
+  never quotes the URL. `unverified_transport`, the operator's escape
+  hatch, accepts a weaker mode as `libpq::Transport::Accepted`, whose
+  `warn()` writes one warning line naming the key and the mode (#575).
+
 ## [0.5.0] - 2026-11-28
 
 ### Added
@@ -328,7 +344,8 @@ released by the tag `ferrohealth-config-vX.Y.Z`.
   value and source, secrets shown as `***` through the types of
   `ferrohealth-secret` (#14).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.1...HEAD
+[0.5.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.0...ferrohealth-config-v0.5.1
 [0.5.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.4.5...ferrohealth-config-v0.5.0
 [0.4.5]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.4.4...ferrohealth-config-v0.4.5
 [0.4.4]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.4.3...ferrohealth-config-v0.4.4
