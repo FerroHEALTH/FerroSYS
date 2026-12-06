@@ -51,6 +51,12 @@ valid_tag() {
   fi
 }
 
+# pre_release TAG: whether TAG carries a pre-release suffix after its
+# version (SemVer 2.0.0 §9); a hyphen inside the crate name is no suffix.
+pre_release() {
+  [[ "$1" =~ -v[0-9]+\.[0-9]+\.[0-9]+- ]]
+}
+
 # find_milestone REPO TAG: prints "<number> <state>" of the milestone titled
 # exactly TAG, or nothing when there is none.
 find_milestone() {
@@ -81,7 +87,7 @@ refuse_open() {
 check() {
   local tag="$1" repository found number state
   valid_tag "$tag"
-  if [[ "${tag#ferrohealth-*-}" == *-* ]]; then
+  if pre_release "$tag"; then
     echo "milestone: $tag is a pre-release, which finishes no milestone."
     return 0
   fi
@@ -96,7 +102,7 @@ check() {
 close() {
   local tag="$1" repository failed leg found number state
   valid_tag "$tag"
-  if [[ "${tag#ferrohealth-*-}" == *-* ]]; then
+  if pre_release "$tag"; then
     echo "milestone: $tag is a pre-release, which finishes no milestone."
     return 0
   fi
@@ -162,6 +168,9 @@ self_test() {
   expect "check refuses a malformed tag" 2 "is not a ferrohealth-<crate>-vX.Y.Z tag of a FerroSYS crate" no -- check 1.0.0
   expect "check passes a usage-report pre-release" 0 "pre-release" no -- check ferrohealth-usage-report-v0.1.0-rc.1
   expect "check passes a perf pre-release" 0 "pre-release" no -- check ferrohealth-perf-v0.1.0-rc.1
+  expect "check reads a usage-report release as a release" 1 "no milestone of o/r is titled 'ferrohealth-usage-report-v0.8.0'" no -- check ferrohealth-usage-report-v0.8.0
+  expect "check reads an openpgp-pq release as a release" 1 "no milestone of o/r is titled 'ferrohealth-openpgp-pq-v0.1.1'" no -- check ferrohealth-openpgp-pq-v0.1.1
+  expect "close reads a usage-report release as a release" 1 "nothing to close" no -- close ferrohealth-usage-report-v0.8.0
   expect "check refuses a missing milestone" 1 "no milestone of o/r is titled 'ferrohealth-secret-v9.9.9'" no -- check ferrohealth-secret-v9.9.9
   expect "close closes an empty milestone" 0 "closed ferrohealth-secret-v1.0.0 (#3)" yes -- close ferrohealth-secret-v1.0.0
   NEEDS_JSON='{"plan":{"result":"success"},"crates":{"result":"failure"}}' \
