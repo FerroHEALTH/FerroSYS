@@ -10,6 +10,19 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- `RevocationCheck` asks a CRL or OCSP source named by an `https` URL over
+  the family TLS (#563): TLS 1.3 alone unless the check's `min_version` is
+  lowered, X25519MLKEM768 first and only the four RFC 9325 §4.2 suites
+  under TLS 1.2, with the platform's verifier. It took reqwest's defaults,
+  which spoke TLS 1.2 with the TLS library's default suites. The `revocation`
+  feature now enables `rustls-platform-verifier`, which reqwest already
+  linked.
+- `HealthcheckTls` speaks the versions its listener speaks, those of the
+  section's `min_version`, where it offered TLS 1.3 and TLS 1.2 whatever the
+  minimum (#564).
+
 ### Added
 
 - `tls::provider` and `tls::protocol_versions` are public (#560), so a

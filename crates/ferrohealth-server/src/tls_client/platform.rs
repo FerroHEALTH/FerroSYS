@@ -9,12 +9,11 @@
 //! only a chain a `RevocationCheck::clear` cleared opens a connection. A
 //! chain to a root of `trust_roots_without_revocation_file` passes webpki
 //! alone and is logged at each connection. Any other chain goes to the
-//! platform's verifier under the operating system's policy. The platform
-//! verifier is built once per process, since on Linux each build reads the
-//! whole system root store (#372). No specification governs the split: our
-//! own design.
+//! platform's verifier under the operating system's policy, the one
+//! `tls::platform_verifier` builds once per process. No specification
+//! governs the split: our own design.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -22,22 +21,6 @@ use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signat
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, Error, SignatureScheme};
 use rustls_platform_verifier::Verifier;
-
-/// The platform's verifier over `provider`, built on its first use in this
-/// process and shared after.
-///
-/// # Errors
-///
-/// Returns the error of `Verifier::new` when the platform verifier cannot be
-/// built.
-fn platform(provider: Arc<CryptoProvider>) -> Result<Arc<Verifier>, Error> {
-    static BUILT: OnceLock<Arc<Verifier>> = OnceLock::new();
-    if let Some(verifier) = BUILT.get() {
-        return Ok(Arc::clone(verifier));
-    }
-    let verifier = Arc::new(Verifier::new(provider)?);
-    Ok(Arc::clone(BUILT.get_or_init(|| verifier)))
-}
 
 /// The roots trusted with no revocation check, with the names they are
 /// logged by.
@@ -78,7 +61,7 @@ impl Split {
         Ok(Self {
             checked,
             unchecked,
-            platform: platform(Arc::clone(&provider))?,
+            platform: crate::tls::platform_verifier(Arc::clone(&provider))?,
             provider,
         })
     }
@@ -170,20 +153,5 @@ impl ServerCertVerifier for Split {
         self.provider
             .signature_verification_algorithms
             .supported_schemes()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use super::platform;
-
-    #[test]
-    fn the_platform_verifier_is_built_once_and_shared() {
-        let provider = crate::tls::provider();
-        let first = platform(Arc::clone(&provider)).expect("a verifier");
-        let again = platform(provider).expect("a verifier");
-        assert!(Arc::ptr_eq(&first, &again), "the system store is read once");
     }
 }
