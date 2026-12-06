@@ -29,6 +29,12 @@ console reads its configuration the same way, so an operator learns it once.
   and `libpq::url` is the composer of a database URL from PostgreSQL's
   client environment (`PGHOST`, `PGUSER`, `PGPASSWORD` and the rest), the set
   managed PostgreSQL services inject in place of a URL.
+- `libpq::judge_transport` is the PostgreSQL transport rule every product
+  holds its database URL to: under the production profile, a host on the
+  network passes only with `sslmode=verify-full`, while a loopback host and
+  a Unix socket pass under any mode. It reads the URL form and the
+  keyword/value form, never quotes the URL, and the operator's escape hatch
+  accepts a weaker mode with one warning line naming the key and the mode.
 - The load is strict. With `#[serde(deny_unknown_fields)]` on every struct,
   an unknown key and a value of the wrong type are refused with the dotted
   key, the variable that set it and, for an unknown key, the closest known
