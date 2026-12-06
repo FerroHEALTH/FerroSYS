@@ -10,18 +10,7 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
-### Fixed
-
-- `RevocationCheck` asks a CRL or OCSP source named by an `https` URL over
-  the family TLS (#563): TLS 1.3 alone unless the check's `min_version` is
-  lowered, X25519MLKEM768 first and only the four RFC 9325 §4.2 suites
-  under TLS 1.2, with the platform's verifier. It took reqwest's defaults,
-  which spoke TLS 1.2 with the TLS library's default suites. The `revocation`
-  feature now enables `rustls-platform-verifier`, which reqwest already
-  linked.
-- `HealthcheckTls` speaks the versions its listener speaks, those of the
-  section's `min_version`, where it offered TLS 1.3 and TLS 1.2 whatever the
-  minimum (#564).
+## [0.16.2] - 2026-12-06
 
 ### Added
 
@@ -45,6 +34,19 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
   response and inserted one by one. A route's own header still wins, and the
   set is the same. Only the order on the wire changes: the security headers
   now come first.
+
+### Fixed
+
+- `RevocationCheck` asks a CRL or OCSP source named by an `https` URL over
+  the family TLS (#563): TLS 1.3 alone unless the check's `min_version` is
+  lowered, X25519MLKEM768 first and only the four RFC 9325 §4.2 suites
+  under TLS 1.2, with the platform's verifier. It took reqwest's defaults,
+  which spoke TLS 1.2 with the TLS library's default suites. The `revocation`
+  feature now enables `rustls-platform-verifier`, which reqwest already
+  linked.
+- `HealthcheckTls` speaks the versions its listener speaks, those of the
+  section's `min_version`, where it offered TLS 1.3 and TLS 1.2 whatever the
+  minimum (#564).
 
 ## [0.16.1] - 2026-12-03
 
@@ -970,7 +972,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.2...HEAD
+[0.16.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.1...ferrohealth-server-v0.16.2
 [0.16.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.0...ferrohealth-server-v0.16.1
 [0.16.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.15.0...ferrohealth-server-v0.16.0
 [0.15.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.14.1...ferrohealth-server-v0.15.0
