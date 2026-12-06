@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use ferrohealth_config::tls::TlsVersion;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The collector every product reports to unless configured otherwise.
@@ -29,6 +30,9 @@ pub struct UsageReportSection {
     pub state_dir: Option<PathBuf>,
     /// How the product is deployed.
     pub deployment: Deployment,
+    /// The oldest TLS version the report speaks to the collector: `"1.3"`
+    /// unless lowered to `"1.2"`, as for every other outbound table.
+    pub min_version: TlsVersion,
 }
 
 impl Default for UsageReportSection {
@@ -38,6 +42,7 @@ impl Default for UsageReportSection {
             endpoint: Endpoint::default(),
             state_dir: None,
             deployment: Deployment::Unknown,
+            min_version: TlsVersion::default(),
         }
     }
 }
@@ -181,6 +186,8 @@ mod tests {
     use ferrohealth_config::error::ConfigError;
     use ferrohealth_config::loader::Loader;
 
+    use ferrohealth_config::tls::TlsVersion;
+
     use super::{ENDPOINT, Endpoint, UsageReportSection, ci_of};
 
     #[derive(Debug, Default, serde::Deserialize)]
@@ -204,6 +211,21 @@ mod tests {
         let off = load("[usage_report]\nenabled = false\nstate_dir = \"/var/lib/ferrosys\"\n")
             .expect("the section loads");
         assert!(!off.enabled, "the off switch is a key");
+    }
+
+    #[test]
+    fn tls_1_3_is_the_minimum_unless_lowered_to_1_2() {
+        assert_eq!(
+            TlsVersion::Tls13,
+            load("").expect("an empty file loads").min_version
+        );
+        let lowered = load("[usage_report]\nmin_version = \"1.2\"\n").expect("the section loads");
+        assert_eq!(TlsVersion::Tls12, lowered.min_version);
+        let error = load("[usage_report]\nmin_version = \"1.1\"\n").expect_err("TLS 1.1");
+        assert!(
+            matches!(&error, ConfigError::Invalid { key: Some(key), .. } if key == "usage_report.min_version"),
+            "{error:?}"
+        );
     }
 
     #[test]

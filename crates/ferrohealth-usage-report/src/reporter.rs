@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ferrohealth_config::tls::TlsClientSection;
+use ferrohealth_server::tls_client::{TlsClient, TlsClientError};
 use http::StatusCode;
 use serde::Serialize;
 use tokio::task::JoinHandle;
@@ -192,6 +194,9 @@ pub enum ReportError {
     /// The state directory task failed.
     #[error("the state directory task failed")]
     Task(#[source] tokio::task::JoinError),
+    /// The TLS configuration of the client could not be built.
+    #[error("cannot build the TLS configuration for the collector")]
+    Tls(#[source] TlsClientError),
     /// The state store failed.
     #[error("the state store failed")]
     Store(#[source] StoreError),
@@ -230,7 +235,8 @@ impl<P: ProductSection> Reporter<P> {
     ///
     /// # Errors
     ///
-    /// Returns [`ReportError::Client`] when the HTTP client cannot be built.
+    /// Returns [`ReportError::Tls`] when the TLS configuration cannot be
+    /// built and [`ReportError::Client`] when the HTTP client cannot.
     pub fn new(
         section: &UsageReportSection,
         identity: Identity,
@@ -254,9 +260,14 @@ impl<P: ProductSection> Reporter<P> {
     /// that holds the installation `instance`, such as a database several
     /// replicas share.
     ///
+    /// The client speaks the TLS of `ferrohealth-server`'s
+    /// [`TlsClient::platform_config`]: TLS 1.3 alone unless `min_version`
+    /// lowers it, X25519MLKEM768 first, and the platform's verifier.
+    ///
     /// # Errors
     ///
-    /// Returns [`ReportError::Client`] when the HTTP client cannot be built.
+    /// Returns [`ReportError::Tls`] when the TLS configuration cannot be
+    /// built and [`ReportError::Client`] when the HTTP client cannot.
     pub fn with_store(
         section: &UsageReportSection,
         identity: Identity,
@@ -265,7 +276,17 @@ impl<P: ProductSection> Reporter<P> {
         window: Arc<Window>,
         started: Instant,
     ) -> Result<Self, ReportError> {
-        let client = reqwest::Client::builder()
+        let tls = TlsClient::read(
+            "usage_report",
+            &TlsClientSection {
+                min_version: section.min_version,
+                ..TlsClientSection::default()
+            },
+        )
+        .and_then(|client| client.platform_config())
+        .map_err(ReportError::Tls)?;
+        let client = tls
+            .apply(reqwest::Client::builder())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(TOTAL_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
