@@ -10,6 +10,16 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- The console's writer thread joins every line queued when it wakes into one
+  write of at most 64 KiB, flushed when the channel runs empty, where it
+  wrote each line on its own. On a line-buffered stdout that is one system
+  call for many lines where it was one a line: a server writing a request
+  line and an audit line per request no longer makes two `write` calls per
+  request. Line order, the lossless bounded channel and the drain at
+  `Telemetry::shutdown` and drop are unchanged (#587).
+
 ## [0.6.2] - 2026-12-05
 
 ### Fixed
