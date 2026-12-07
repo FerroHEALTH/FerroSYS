@@ -15,6 +15,12 @@
 # version with no `<crate>-v<version>` tag on origin is a minor an earlier
 # change opened and no release carries yet, so the move rides on it.
 #
+# A `ferrohealth-*` requirement of [workspace.dependencies] above a crates.io
+# copy of the same crate that Cargo.lock holds on the same compatibility line
+# fails the publish dry run under --locked, where the packaged crate resolves
+# the requirement against the registry and the lock cannot move (#594), so the
+# guard names the lock entry and the `cargo update --precise` that moves it.
+#
 # Usage: scripts/checks/crate-version-guard.sh <base-ref> [head-ref]
 #        scripts/checks/crate-version-guard.sh --self-test
 set -euo pipefail
@@ -107,6 +113,18 @@ self_test() {
   t_git branch -f released
   state 0.1.4 0.4.0 1.0.0 0.23.0 0.9.0 '"rustls"'
   expect 0 "an undeclared axum on another line with a patch step" released HEAD
+  t_git checkout -q -b stale released
+  state 0.1.4 0.4.2 1.0.0 0.23.0 0.8.0
+  registry_copy() {
+    printf '[[package]]\nname = "demo"\nversion = "0.1.4"\n\n[[package]]\nname = "ferrohealth-demo"\nversion = "%s"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n' "$1" > "$tmp/repo/Cargo.lock"
+    t_git commit -qam "a registry copy of ferrohealth-demo $1"
+  }
+  registry_copy 0.4.0
+  expect 1 "a raised ferrohealth-* caret above its registry copy in the lock" released HEAD
+  registry_copy 0.4.2
+  expect 0 "a raised ferrohealth-* caret with its registry copy moved" released HEAD
+  registry_copy 0.3.9
+  expect 0 "a ferrohealth-* registry copy on another compatibility line" released HEAD
 
   if [[ "$failures" -ne 0 ]]; then
     echo "crate-version-guard: self-test: $failures case(s) failed" >&2
@@ -145,6 +163,30 @@ locked_version() {
     /^version = / { v = $0; sub(/^version = "/, "", v); sub(/"$/, "", v) }
     /^source = / { src = 1 }
     END { judge() }'
+}
+
+# One "name requirement" line per `ferrohealth-*` key of
+# [workspace.dependencies] in a Cargo.toml read on stdin.
+family_requirements() {
+  awk '/^\[/ { table = $0; next }
+       table == "[workspace.dependencies]" && match($0, /^ferrohealth-[A-Za-z0-9_-]+/) {
+         name = substr($0, 1, RLENGTH); line = $0
+         if (match(line, /version[[:space:]]*=[[:space:]]*"[^"]*"/) ||
+             match(line, /^[A-Za-z0-9_-]+[[:space:]]*=[[:space:]]*"[^"]*"/)) {
+           s = substr(line, RSTART, RLENGTH); sub(/^[^"]*"/, "", s); sub(/"$/, "", s)
+           print name, s
+         }
+       }'
+}
+
+# One "name version" line per crates.io entry of a Cargo.lock read on stdin.
+registry_copies() {
+  awk 'function judge() { if (n != "" && v != "" && reg) print n, v }
+       /^\[\[package\]\]/ { judge(); n = ""; v = ""; reg = 0; next }
+       /^name = / { n = $0; sub(/^name = "/, "", n); sub(/"$/, "", n) }
+       /^version = / { v = $0; sub(/^version = "/, "", v); sub(/"$/, "", v) }
+       /^source = "registry\+/ { reg = 1 }
+       END { judge() }'
 }
 
 failures=0
@@ -198,6 +240,18 @@ while IFS= read -r manifest; do
   fi
   checked="$checked $crate $want;"
 done < <(git ls-tree -r --name-only "$head" crates | grep -E '^crates/[^/]+/Cargo\.toml$')
+
+copies="$(git show "$head:Cargo.lock" | registry_copies)"
+while read -r name requirement; do
+  requirement="${requirement#^}"
+  while read -r copy version; do
+    [[ "$copy" == "$name" ]] || continue
+    [[ "$(compat_line "$version")" == "$(compat_line "$requirement")" ]] || continue
+    [[ "$version" != "$requirement" ]] || continue
+    [[ "$(printf '%s\n%s\n' "$version" "$requirement" | sort -V | tail -1)" == "$requirement" ]] || continue
+    fail "Cargo.lock holds a crates.io copy of $name at $version, below the workspace requirement ^$requirement, which the publish dry run cannot resolve under --locked; run cargo update -p 'registry+https://github.com/rust-lang/crates.io-index#$name@$version' --precise $requirement"
+  done <<< "$copies"
+done < <(git show "$head:Cargo.toml" | family_requirements)
 
 if [[ "$failures" -gt 0 ]]; then
   exit 1
