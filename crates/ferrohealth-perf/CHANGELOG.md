@@ -10,6 +10,30 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-07
+
+### Changed
+
+- Breaking: `load::drive` takes the item of the plan's cycle the schedule
+  starts at, and `ab::Pair` records `follower_start`, the item the pair's
+  follower started at (0 in a report written before 0.29.0). A consumer of
+  the library passes 0 to `drive` to keep the plan's order, and sets the
+  field when it builds a `Pair`. A reader before 0.29.0 refuses a report
+  that carries it, as it refuses any unknown field.
+
+### Fixed
+
+- `ab` no longer biases a pair's latencies by which arm leads (#611). Both
+  arms started their cycle at the plan's first item, so the leader's
+  request of each item landed half an interval after the follower's
+  request of the item before it, and the follower's after the leader's
+  request of the same item; an item longer than half an interval slowed
+  the leader's next request in every pair it led. The follower now starts
+  `(n + 1) / 2` items in for `n` requests and messages, and with `n` odd
+  each arm meets the other's requests in the same order. No start makes an
+  even count symmetric, so for one the follower starts where the leader
+  does and the verdict warns to give the plan an odd count.
+
 ## [0.28.0] - 2026-12-07
 
 ### Added

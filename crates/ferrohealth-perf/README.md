@@ -402,7 +402,14 @@ ferrohealth-perf ab --plan perf/plan.toml \
    arm put the head of an unchanged change 0.66 to 1.27 of its base in p50. The
    base leads in the first pair, the head in the second, and so on, with
    an even count of pairs, and the report records the arm that leads
-   each pair as its `first`.
+   each pair as its `first`. Both arms cycle through the plan's requests
+   and messages in order, and the follower starts `(n + 1) / 2` items in
+   for `n` items, recorded as the pair's `follower_start`: with `n` odd,
+   each request of either arm then lands half an interval after the other
+   arm's request of the same relative item, so a slow item weighs on both
+   arms alike, whichever leads. An even `n` has no such start; the
+   follower starts where the leader does and the verdict warns to give the
+   plan an odd count.
 3. **Judgement.** Each load metric is judged on the median over the pairs
    of the head's value over the base's in that pair; the summary also
    shows each arm's median over its phases. Its noise floor is the widest

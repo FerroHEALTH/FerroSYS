@@ -155,6 +155,14 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
             ));
         }
     }
+    let items = report.plan.requests;
+    if items > 1 && items.is_multiple_of(2) {
+        warnings.push(format!(
+            "the plan sends {items} requests and messages, an even count, so the arm that \
+             leads a pair meets the other arm's requests in another order than the one that \
+             follows: give the plan an odd count"
+        ));
+    }
     for metric in base.keys().filter(|metric| !head.contains_key(*metric)) {
         warnings.push(format!(
             "{metric} was measured on the base only, so it is not judged"

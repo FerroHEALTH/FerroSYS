@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+mod order;
+
 use super::judge::judge;
 use super::*;
 use crate::compare::Check;
@@ -21,6 +23,7 @@ fn ab(base: &[u64], head: &[u64]) -> AbReport {
                 first: Arm::first_of(index),
                 base_instance: instance,
                 head_instance: instance,
+                follower_start: 0,
                 base: fixture::load(*b, 250),
                 head: fixture::load(*h, 250),
             }

@@ -295,8 +295,9 @@ pub(crate) fn soon() -> Instant {
         .unwrap_or_else(Instant::now)
 }
 
-/// One load phase whose schedule starts at `start`, with its warm-up, its
-/// measured window and its settle.
+/// One load phase whose schedule starts at `start` with the plan's item at
+/// `first_item` ([`load::drive`]), with its warm-up, its measured window and its
+/// settle.
 pub(crate) async fn load_phase(
     plan: &Plan,
     endpoints: &Endpoints,
@@ -304,6 +305,7 @@ pub(crate) async fn load_phase(
     credentials: &Credentials,
     instruments: &Instruments,
     start: Instant,
+    first_item: usize,
 ) -> Result<LoadReport, RunError> {
     let load = &plan.load;
     let before = instruments.transactions().await?;
@@ -324,7 +326,7 @@ pub(crate) async fn load_phase(
         instruments.probe.clone(),
         Duration::from_millis(load.sample_ms),
     );
-    let driven = load::drive(plan, endpoints, client, credentials, start).await;
+    let driven = load::drive(plan, endpoints, client, credentials, start, first_item).await;
     let peak = peak.finish()?;
     let outcome = driven?;
     let sample = |handle: tokio::task::JoinHandle<_>| async move {
@@ -417,12 +419,13 @@ pub async fn run(options: &RunOptions) -> Result<RunResult, RunError> {
     let started = now();
     let plan = &options.plan;
     let idle = idle_phase(plan, &instruments).await?;
-    let load = load_phase(plan, &base, &client, &credentials, &instruments, soon()).await?;
+    let load = load_phase(plan, &base, &client, &credentials, &instruments, soon(), 0).await?;
     let mut calibration = Vec::new();
     if options.update {
         for _ in 1..options.runs.max(2) {
-            calibration
-                .push(load_phase(plan, &base, &client, &credentials, &instruments, soon()).await?);
+            calibration.push(
+                load_phase(plan, &base, &client, &credentials, &instruments, soon(), 0).await?,
+            );
         }
     }
     let mut report = Report {
@@ -446,7 +449,7 @@ pub async fn run(options: &RunOptions) -> Result<RunResult, RunError> {
     while !options.update && needs_confirmation(&report, old.as_ref())? {
         report
             .confirmations
-            .push(load_phase(plan, &base, &client, &credentials, &instruments, soon()).await?);
+            .push(load_phase(plan, &base, &client, &credentials, &instruments, soon(), 0).await?);
         report.finished = now();
     }
     conclude(report, old.as_ref(), options)

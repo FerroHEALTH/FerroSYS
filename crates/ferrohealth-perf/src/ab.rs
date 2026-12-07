@@ -21,6 +21,15 @@
 //! and so on, with an even count of pairs (#283); the arm that leads is
 //! recorded with each pair as its `first`.
 //!
+//! Both arms cycle through the plan's requests and messages in order, and
+//! the follower starts its cycle [`follower_start`] items in. With `n`
+//! items, `n` odd, every request of either arm then lands half an interval
+//! after the other arm's request of the item `(n - 1) / 2` places later in
+//! the cycle, so neither arm meets more of the other's slow items than the
+//! other does. Started at the same item, the leader met the follower's
+//! previous item and the follower the leader's same item, and the leader's
+//! next request paid for a slow item that was still running (#611).
+//!
 //! Each load metric is judged on the median over the pairs of the head's
 //! value over the base's in that pair ([`judge::judge`]). The limit is the larger
 //! of the plan's `[tolerance]` and the noise floor, the widest of the two
@@ -85,6 +94,25 @@ pub const EXTRA_PAIRS: u32 = 2;
 /// How long before the leading arm's schedule starts a pair is set up, so
 /// both arms read their databases' counts first.
 const PHASE_LEAD: Duration = Duration::from_millis(250);
+
+/// The item of the plan's cycle the follower of a pair starts at.
+///
+/// For a plan of `items` requests and messages it is `(items + 1) / 2`
+/// when `items` is odd, which makes the pair's interleaving the same from
+/// either arm. No start does that for an even count, since a cycle of even length is
+/// not the square of a permutation; there it is 0, the leader's start, and
+/// the verdict warns.
+#[must_use]
+pub fn follower_start(items: usize) -> usize {
+    if items.is_multiple_of(2) {
+        return 0;
+    }
+    items
+        .div_euclid(2)
+        .saturating_add(1)
+        .checked_rem(items)
+        .unwrap_or(0)
+}
 
 /// One of the two servers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -171,6 +199,11 @@ pub struct Pair {
     /// The head's instance, from 0; 0 in a report of schema 1.
     #[serde(default)]
     pub head_instance: u32,
+    /// The item of the plan's cycle the follower started at
+    /// ([`follower_start`]); 0 in a report written before 0.29.0, whose
+    /// arms both started at the first.
+    #[serde(default)]
+    pub follower_start: u32,
     /// The base's phase.
     pub base: LoadReport,
     /// The head's phase.
@@ -335,6 +368,19 @@ struct Side {
     plan: Plan,
     endpoints: Endpoints,
     instruments: Instruments,
+}
+
+impl Side {
+    /// Where this side's plan starts the follower of a pair
+    /// ([`follower_start`]).
+    fn follower_start(&self) -> usize {
+        follower_start(
+            self.plan
+                .requests
+                .len()
+                .saturating_add(self.plan.messages.len()),
+        )
+    }
 }
 
 /// The instances of the two servers.
@@ -523,9 +569,10 @@ async fn carry_out(
             Arm::Base => (base_side, head_side),
             Arm::Head => (head_side, base_side),
         };
+        let start = leader.follower_start();
         let (one, two) = tokio::try_join!(
-            phase(leader, &client, &credentials, lead),
-            phase(follower, &client, &credentials, follow),
+            phase(leader, &client, &credentials, lead, 0),
+            phase(follower, &client, &credentials, follow, start),
         )?;
         let (base, head) = match first {
             Arm::Base => (one, two),
@@ -535,6 +582,7 @@ async fn carry_out(
             first,
             base_instance,
             head_instance,
+            follower_start: u32::try_from(start).unwrap_or(u32::MAX),
             base,
             head,
         };
@@ -602,6 +650,7 @@ async fn phase(
     client: &reqwest::Client,
     credentials: &crate::credentials::Credentials,
     start: Instant,
+    first: usize,
 ) -> Result<LoadReport, RunError> {
     load_phase(
         &side.plan,
@@ -610,6 +659,7 @@ async fn phase(
         credentials,
         &side.instruments,
         start,
+        first,
     )
     .await
 }
