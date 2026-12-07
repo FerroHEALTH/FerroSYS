@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-telemetry"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "axum",
  "ferrohealth-config 0.5.2",

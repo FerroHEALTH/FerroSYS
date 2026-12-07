@@ -85,7 +85,7 @@ lockfile alone decides the build:
 [dependencies]
 ferrohealth-secret = "=0.2.2"
 ferrohealth-config = "=0.5.2"
-ferrohealth-telemetry = { version = "=0.6.2", features = ["otlp", "prometheus", "axum"] }
+ferrohealth-telemetry = { version = "=0.6.3", features = ["otlp", "prometheus", "axum"] }
 ferrohealth-health = { version = "=0.1.1", features = ["registry"] }
 ferrohealth-server = { version = "=0.16.3", features = ["otlp"] }
 ferrohealth-usage-report = { version = "=0.8.0", features = ["telemetry"] }
@@ -95,7 +95,7 @@ ferrohealth-openpgp-pq = { version = "=0.1.0", default-features = false }
 The performance gate is a binary:
 
 ```sh
-cargo install ferrohealth-perf --version =0.26.1 --locked
+cargo install ferrohealth-perf --version =0.27.0 --locked
 ```
 
 So is the Stateless OpenPGP command line, `ferrohealth-sop`:
