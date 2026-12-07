@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
-# scripts/vendor/family-scripts.sh
+# scripts/checks/family-scripts.sh
 #
 # The scripts one FerroHEALTH repository owns and the others vendor verbatim
 # (FerroHEALTH/FerroSYS#584). Each copy has a row in the "Family scripts"
@@ -10,13 +10,13 @@
 # the file at that commit. A row whose pin reads `master` names a script this
 # repository owns. The master copy of this file lives in FerroHEALTH/FerroSYS.
 #
-#   scripts/vendor/family-scripts.sh [PATH...]   re-vendor each copy (or every
+#   scripts/checks/family-scripts.sh [PATH...]   re-vendor each copy (or every
 #                                                pinned row) from the newest
 #                                                master commit that touched it,
 #                                                and move its pin
-#   scripts/vendor/family-scripts.sh --check     fail when a copy's sha256
+#   scripts/checks/family-scripts.sh --check     fail when a copy's sha256
 #                                                differs from its pin
-#   scripts/vendor/family-scripts.sh --self-test
+#   scripts/checks/family-scripts.sh --self-test
 #
 # A copy is never fixed in place: fix the master, then re-vendor. The refresh
 # reads the master through the authenticated GitHub API (`gh api`), since the
@@ -84,7 +84,7 @@ check() {
     got="$(sha256_of "$root/$path")"
     if [[ "$got" != "$want" ]]; then
       echo "family-scripts: $path has sha256 $got, and docs/VERSIONS.md pins $want ($repo at $commit)." >&2
-      echo "  $repo owns this file: fix it there, then run scripts/vendor/family-scripts.sh $path to re-vendor it and move the pin." >&2
+      echo "  $repo owns this file: fix it there, then run scripts/checks/family-scripts.sh $path to re-vendor it and move the pin." >&2
       failures=$((failures + 1))
     fi
   done <<< "$rows"
@@ -214,7 +214,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 case "${1:-}" in
   --check) check "$root" ;;
   --self-test) self_test ;;
-  -*) die "usage: scripts/vendor/family-scripts.sh [--check | --self-test | PATH...]" ;;
+  -*) die "usage: scripts/checks/family-scripts.sh [--check | --self-test | PATH...]" ;;
   *)
     command -v gh > /dev/null 2>&1 || die "gh is not installed"
     refresh "$root" "$@"

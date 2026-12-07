@@ -124,8 +124,8 @@ jobs:
       - name: Every vendored family script matches its master's pin
         if: ${{ !cancelled() }}
         run: |
-          bash scripts/vendor/family-scripts.sh --self-test
-          bash scripts/vendor/family-scripts.sh --check
+          bash scripts/checks/family-scripts.sh --self-test
+          bash scripts/checks/family-scripts.sh --check
       - name: Comment style
         if: ${{ !cancelled() }}
         run: bash scripts/checks/comment-style.sh --all

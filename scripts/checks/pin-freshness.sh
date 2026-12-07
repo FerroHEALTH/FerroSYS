@@ -7,7 +7,7 @@
 # references; it does not read a version handed to an installer as an input,
 # or the tag of an image named in a `run:` block. The master copy of this file
 # lives in FerroHEALTH/FerroSYS; FerroAUDIT vendors it verbatim, pinned in its
-# docs/VERSIONS.md (scripts/vendor/family-scripts.sh).
+# docs/VERSIONS.md (scripts/checks/family-scripts.sh).
 #
 #   scripts/checks/pin-freshness.sh --tools
 #   scripts/checks/pin-freshness.sh --self-test
