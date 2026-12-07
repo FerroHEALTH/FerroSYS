@@ -5,7 +5,9 @@
 # governs this: our own design, after FerroBRIDGE's and FerroPIX's lanes of
 # the same name). Dependabot's `github-actions` ecosystem reads `uses:`
 # references; it does not read a version handed to an installer as an input,
-# or the tag of an image named in a `run:` block.
+# or the tag of an image named in a `run:` block. The master copy of this file
+# lives in FerroHEALTH/FerroSYS; FerroAUDIT vendors it verbatim, pinned in its
+# docs/VERSIONS.md (scripts/vendor/family-scripts.sh).
 #
 #   scripts/checks/pin-freshness.sh --tools
 #   scripts/checks/pin-freshness.sh --self-test

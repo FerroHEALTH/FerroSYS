@@ -17,6 +17,23 @@ beside the copy. Move a pin here, re-run the script, and commit both.
 | IETF RFC 9980 | `https://www.rfc-editor.org/rfc/rfc9980.txt` sha256 `3d2b30bdaecaf28bfde85545bd24e661a97f1e7b371a963778d4314a678c93ac`, post-quantum cryptography in OpenPGP, whose Appendix A.3 vectors the script also extracts into `crates/ferrohealth-openpgp-pq/tests/vectors/` | `docs/specs/ietf-openpgp/` | `scripts/vendor/ietf-openpgp.sh` |
 | IETF draft-dkg-openpgp-stateless-cli-16 | `https://www.ietf.org/archive/id/draft-dkg-openpgp-stateless-cli-16.txt` sha256 `3545c255c8af4db21757a6838ef06987bc0ec57889aa902f617e01ada5e48c53`, the Stateless OpenPGP command line `ferrohealth-sop` implements a subset of | `docs/specs/ietf-openpgp/` | `scripts/vendor/ietf-openpgp.sh` |
 
+## Family scripts
+
+Scripts one FerroHEALTH repository owns and the others vendor verbatim
+(#584). A row pins a copy to its master: the repository that holds the master
+at the same path, the master commit, and the sha256 of the file there. A pin
+of `master` marks a script this repository owns. CI runs
+`scripts/vendor/family-scripts.sh --check`, which fails when a copy's sha256
+differs from its pin. Never fix a copy in place: fix the master, then run
+`scripts/vendor/family-scripts.sh` to re-vendor every pinned copy and move
+its pin.
+
+| Script | Master | Pin |
+|---|---|---|
+| `scripts/checks/badge-logos/logo.sh` | `FerroHEALTH/FerroSMART` | commit `5c7cef71ec9705be4501049dbd5ea5f4e0db4783`, sha256 `2591a9c3b767eb1a2aa59ff3f07cb1ba09b5ca11ee951225394609d41fbcf6f9` |
+| `scripts/checks/pin-freshness.sh` | `FerroHEALTH/FerroSYS` | `master` (FerroAUDIT vendors it) |
+| `scripts/vendor/family-scripts.sh` | `FerroHEALTH/FerroSYS` | `master` (every family repository with a pinned copy vendors it) |
+
 ## Test images
 
 The images a CI job starts beside the tests, pinned by tag and by the index
