@@ -154,6 +154,7 @@ async fn the_client_identity_is_presented_on_every_connection() {
         &client,
         &credentials,
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
@@ -187,6 +188,7 @@ async fn the_client_identity_is_presented_on_every_connection() {
         &client,
         &credentials,
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
@@ -329,6 +331,7 @@ async fn proofs_verify(pem: &str, alg: &'static str) {
         &reqwest::Client::new(),
         &credentials,
         Instant::now(),
+        0,
     )
     .await
     .unwrap();

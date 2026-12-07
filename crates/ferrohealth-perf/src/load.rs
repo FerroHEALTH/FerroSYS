@@ -388,7 +388,11 @@ fn items(plan: &Plan, endpoints: &Endpoints) -> Result<Vec<Item>, LoadError> {
 }
 
 /// Drives the load phase of `plan` against `endpoints`, starting at
-/// `start`.
+/// `start` with the plan's item at `first`.
+///
+/// The arrivals cycle through the plan's requests, then its messages, in
+/// order; `first` counts from the first request and wraps, so 0 starts
+/// where the plan does.
 ///
 /// The schedule runs on a blocking thread of the current runtime and sends
 /// each arrival as a task on that runtime; dropping the returned future
@@ -407,6 +411,7 @@ pub async fn drive(
     client: &Client,
     credentials: &Credentials,
     start: tokio::time::Instant,
+    first: usize,
 ) -> Result<LoadOutcome, LoadError> {
     let load = plan.load.clone();
     let record = || GroupRecord {
@@ -429,6 +434,7 @@ pub async fn drive(
         client: client.clone(),
         credentials: credentials.clone(),
         start: start.into_std(),
+        first,
         shared: Arc::clone(&shared),
         stop: Arc::clone(&stop.0),
         runtime: Handle::current(),
@@ -489,6 +495,7 @@ struct Schedule {
     client: Client,
     credentials: Credentials,
     start: Instant,
+    first: usize,
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
     runtime: Handle,
@@ -519,7 +526,8 @@ impl Schedule {
         let mut tasks = JoinSet::new();
         let mut sent: u64 = 0;
         let mut saturated = false;
-        let mut order = self.items.iter().cycle();
+        let skip = self.first.checked_rem(self.items.len()).unwrap_or(0);
+        let mut order = self.items.iter().cycle().skip(skip);
         let mut renderer = self.templates.as_deref().map(Templates::renderer);
         for index in 0..planned {
             if self.stop.load(Ordering::Acquire) {

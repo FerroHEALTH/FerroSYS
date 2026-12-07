@@ -50,6 +50,7 @@ async fn every_group_is_recorded_and_a_wrong_status_is_a_failure() {
         &reqwest::Client::new(),
         &Credentials::default(),
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
@@ -88,6 +89,7 @@ async fn the_warm_up_is_sent_and_not_recorded() {
         &reqwest::Client::new(),
         &Credentials::default(),
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
@@ -112,6 +114,7 @@ async fn a_stalled_server_raises_the_latency_of_every_request_it_held_back() {
         &reqwest::Client::new(),
         &Credentials::default(),
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
@@ -141,6 +144,7 @@ async fn a_server_that_holds_every_slot_saturates_the_run() {
         &reqwest::Client::new(),
         &Credentials::default(),
         started,
+        0,
     )
     .await
     .unwrap();
@@ -162,6 +166,7 @@ async fn a_request_past_its_timeout_is_a_failure() {
         &reqwest::Client::new(),
         &Credentials::default(),
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
@@ -186,6 +191,7 @@ async fn a_late_send_is_counted_from_its_intended_instant() {
         &reqwest::Client::new(),
         &Credentials::default(),
         start,
+        0,
     )
     .await
     .unwrap();
@@ -213,7 +219,7 @@ async fn dropping_the_phase_stops_its_schedule() {
     let endpoints = Endpoints::new(&plan, base.clone(), None).unwrap();
     let client = reqwest::Client::new();
     let credentials = Credentials::default();
-    let phase = drive(&plan, &endpoints, &client, &credentials, Instant::now());
+    let phase = drive(&plan, &endpoints, &client, &credentials, Instant::now(), 0);
     let stopped = tokio::time::timeout(Duration::from_millis(300), phase).await;
     assert!(stopped.is_err(), "the phase was still running");
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -273,6 +279,7 @@ async fn each_arrival_sends_its_own_draw_and_a_seed_sends_them_again() {
             &reqwest::Client::new(),
             &Credentials::default(),
             Instant::now(),
+            0,
         )
         .await
         .unwrap();
@@ -326,6 +333,7 @@ async fn a_templated_plan_keeps_its_schedule_at_rate() {
         &reqwest::Client::new(),
         &Credentials::default(),
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
@@ -349,4 +357,33 @@ async fn a_templated_plan_keeps_its_schedule_at_rate() {
         expected, queries,
         "one counter value an arrival, none twice"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_schedule_starts_at_the_item_it_is_given_and_wraps() {
+    let server = server(Duration::from_millis(1)).await;
+    let three: String = ["a", "b", "c"]
+        .iter()
+        .map(|group| OK.replace("\"read\"", &format!("\"{group}\"")))
+        .collect();
+    let plan = plan("rate = 10.0\nwarmup_secs = 0\nduration_secs = 1", &three);
+    let base = Url::parse(&server.uri()).unwrap();
+    // Ten arrivals over three items: the item the schedule starts at is sent
+    // four times and the other two three times each.
+    for (first, leading) in [(0, "a"), (1, "b"), (2, "c"), (4, "b")] {
+        let outcome = drive(
+            &plan,
+            &Endpoints::new(&plan, base.clone(), None).unwrap(),
+            &reqwest::Client::new(),
+            &Credentials::default(),
+            Instant::now(),
+            first,
+        )
+        .await
+        .unwrap();
+        for (group, record) in &outcome.groups {
+            let expected = if group == leading { 4 } else { 3 };
+            assert_eq!(expected, record.answered, "{group} from item {first}");
+        }
+    }
 }

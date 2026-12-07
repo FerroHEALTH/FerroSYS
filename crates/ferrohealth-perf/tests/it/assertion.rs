@@ -166,6 +166,7 @@ async fn every_send_carries_a_fresh_client_assertion_that_verifies() {
         &reqwest::Client::new(),
         &credentials,
         Instant::now(),
+        0,
     )
     .await
     .unwrap();
