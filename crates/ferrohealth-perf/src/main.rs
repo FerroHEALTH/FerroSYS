@@ -87,7 +87,7 @@ struct RunArgs {
     #[arg(long, value_name = "PATH", default_value = "perf/plan.toml")]
     plan: PathBuf,
     /// The server's process id.
-    #[arg(long, value_name = "PID", group = "server", required_unless_present_any = ["cgroup", "container"])]
+    #[arg(long, value_name = "PID", group = "server", required_unless_present_any = ["cgroup", "container", "no_process"])]
     pid: Option<u32>,
     /// The server's cgroup v2 directory.
     #[arg(long, value_name = "DIR", group = "server")]
@@ -96,6 +96,12 @@ struct RunArgs {
     /// root.
     #[arg(long, value_name = "ID", group = "server")]
     container: Option<String>,
+    /// Runs against a server whose process this runner cannot see, such as
+    /// one in a virtual machine or on another host: the load and its
+    /// latencies are measured, the server's CPU and memory are not, and the
+    /// report says so.
+    #[arg(long, group = "server", conflicts_with = "update")]
+    no_process: bool,
     /// Where the cgroup v2 hierarchy is mounted.
     #[arg(long, value_name = "DIR", default_value = "/sys/fs/cgroup")]
     cgroup_root: PathBuf,
@@ -285,7 +291,11 @@ fn merge_command(args: &MergeArgs) -> Result<u8, Box<dyn Error>> {
 
 fn run_command(args: RunArgs) -> Result<u8, Box<dyn Error>> {
     let plan = Plan::read(&args.plan)?;
-    let target = target(args.pid, args.cgroup, args.container, &args.cgroup_root)?;
+    let target = if args.no_process {
+        Target::Unseen
+    } else {
+        target(args.pid, args.cgroup, args.container, &args.cgroup_root)?
+    };
     let options = RunOptions {
         plan,
         target,

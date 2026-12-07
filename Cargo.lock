@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-perf"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",

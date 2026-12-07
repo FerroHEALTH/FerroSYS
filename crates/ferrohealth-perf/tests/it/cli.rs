@@ -240,6 +240,69 @@ fn runs_takes_at_least_two_phases_and_only_with_update() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_against_an_unseen_server_measures_the_load_and_says_what_it_did_not_read() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/ok"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let plan = root.join("plan.toml");
+    std::fs::write(&plan, support::plan(&support::request("ok", "/ok", 200))).unwrap();
+    let summary = root.join("summary.md");
+    let uri = server.uri();
+    let output = perf(
+        &[
+            "run",
+            "--plan",
+            plan.to_str().unwrap(),
+            "--baseline",
+            root.join("baseline.toml").to_str().unwrap(),
+            "--no-process",
+            "--base-url",
+            &uri,
+            "--out-dir",
+            root.join("reports").to_str().unwrap(),
+            "--summary",
+            summary.to_str().unwrap(),
+        ],
+        &root.join("step.md"),
+    );
+    assert_eq!(Some(2), output.status.code(), "{}", text(&output.stderr));
+    let written = std::fs::read_to_string(&summary).unwrap();
+    for said in [
+        "a server whose process this runner cannot see (its CPU and memory are not read)",
+        "the server's CPU under load was not read",
+        "the server's memory under load was not read",
+        "the idle CPU could not be read on this host",
+    ] {
+        assert!(written.contains(said), "{said}: {written}");
+    }
+}
+
+#[test]
+fn no_process_names_no_other_server_and_writes_no_baseline() {
+    let dir = tempfile::tempdir().unwrap();
+    let step = dir.path().join("s.md");
+    for extra in [&["--pid", "1"][..], &["--update", "--runs", "2"][..]] {
+        let args: Vec<&str> = ["run", "--no-process", "--base-url", "http://127.0.0.1:9"]
+            .iter()
+            .chain(extra)
+            .copied()
+            .collect();
+        let output = perf(&args, &step);
+        assert_eq!(Some(2), output.status.code(), "{extra:?}");
+        assert!(
+            text(&output.stderr).contains("cannot be used with"),
+            "{extra:?}: {}",
+            text(&output.stderr)
+        );
+    }
+}
+
 #[test]
 fn a_run_needs_a_server_process() {
     let dir = tempfile::tempdir().unwrap();
