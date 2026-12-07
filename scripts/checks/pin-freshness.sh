@@ -17,7 +17,9 @@
 # against that manifest's checksum; a pin the manifest does not list installs
 # through the action's cargo-binstall fallback, and is stale too (FerroPIX
 # #921). A digest-pinned tool image is read against the newest release of the
-# project that publishes it. Needs an authenticated `gh`, awk, curl and jq.
+# project that publishes it. A family script pinned in docs/VERSIONS.md is read
+# against its master's newest commit (scripts/checks/family-scripts.sh
+# --stale). Needs an authenticated `gh`, awk, curl and jq.
 # `--self-test` runs the readers over fixtures and needs no network.
 #
 # Exit 0 when every pin is current, 1 when at least one is behind (each such
@@ -189,9 +191,23 @@ tools_self_test() {
   [[ "$failures" -eq 0 ]]
 }
 
+# Each family script pinned in docs/VERSIONS.md, against the newest commit of
+# its master for that path.
+family_scripts_check() {
+  local out code=0
+  out="$(bash scripts/checks/family-scripts.sh --stale)" || code=$?
+  [[ -z "$out" ]] || printf '%s\n' "$out"
+  case "$code" in
+    0) ;;
+    1) stale=1 ;;
+    *) unreadable=1 ;;
+  esac
+}
+
 case "${1:-}" in
   --tools)
     tools_check
+    family_scripts_check
     [[ "$unreadable" -eq 0 ]] || exit 2
     exit "$stale"
     ;;
