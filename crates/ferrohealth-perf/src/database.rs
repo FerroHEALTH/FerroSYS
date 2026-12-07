@@ -27,16 +27,25 @@
 //! `pg_stat_database` until the run ends. Reading another role's
 //! backends takes that role, a superuser or `pg_read_all_stats`.
 //!
-//! The connections are plain: the database is the one the CI job starts
-//! beside the server.
+//! A loopback host or a Unix socket is reached as its URL is written, and a
+//! host on the network only with `sslmode=verify-full`, over TLS 1.3 with
+//! the chain verified against the roots of `sslrootcert` (libpq's default
+//! `~/.postgresql/root.crt` when the URL names none, the platform's for
+//! `system`) and the certificate against the host. `verify-full` is read
+//! from a `postgres://` URL.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use ferrohealth_secret::secret_url::SecretUrl;
 use thiserror::Error;
 use tokio::time::{Instant, sleep};
 use tokio_postgres::{Client, NoTls, Statement};
+
+use transport::Reach;
+
+mod transport;
 
 /// How often the idle phase samples `pg_stat_activity`.
 pub(crate) const WITNESS_INTERVAL: Duration = Duration::from_millis(50);
@@ -54,7 +63,7 @@ const SAMPLE: &str = "SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::
 /// A database that cannot be reached or read.
 #[derive(Debug, Error)]
 pub enum DatabaseError {
-    /// The connection failed.
+    /// The connection failed, or `tokio-postgres` does not read the URL.
     #[error("cannot connect to the database {url}")]
     Connect {
         /// The URL, its credentials redacted.
@@ -73,6 +82,50 @@ pub enum DatabaseError {
     /// The count read is negative, which `pg_stat_database` never holds.
     #[error("pg_stat_database counts {0} transactions")]
     Negative(i64),
+    /// The URL reaches a host on the network short of `sslmode=verify-full`,
+    /// or is not a connection string libpq reads.
+    #[error("the database URL does not meet the transport rule")]
+    Transport(#[source] ferrohealth_config::libpq::TransportError),
+    /// `sslmode=verify-full` in a keyword/value connection string, which the
+    /// tool reads only from a `postgres://` URL.
+    #[error(
+        "the database is named as a keyword/value string with sslmode=verify-full; name it as a postgres:// URL"
+    )]
+    KeywordForm,
+    /// The URL names no `sslrootcert` and no home directory holds libpq's
+    /// default file.
+    #[error(
+        "the database URL names no sslrootcert and no home directory holds ~/.postgresql/root.crt"
+    )]
+    Home,
+    /// The `sslrootcert` file cannot be read as PEM certificates.
+    #[error("cannot read the sslrootcert file {}", path.display())]
+    Pem {
+        /// The file.
+        path: PathBuf,
+        /// The cause.
+        #[source]
+        source: rustls::pki_types::pem::Error,
+    },
+    /// A certificate of the `sslrootcert` file is no trust anchor.
+    #[error("a certificate of the sslrootcert file {} is no trust anchor", path.display())]
+    Anchor {
+        /// The file.
+        path: PathBuf,
+        /// The cause.
+        #[source]
+        source: rustls::Error,
+    },
+    /// The `sslrootcert` file holds no certificate.
+    #[error("the sslrootcert file {} holds no certificate", .0.display())]
+    NoCertificate(PathBuf),
+    /// The verifier over the `sslrootcert` roots cannot be built.
+    #[error("cannot build the verifier of the sslrootcert roots")]
+    Verifier(#[source] rustls::client::VerifierBuilderError),
+    /// The TLS configuration cannot be built: the provider does not speak
+    /// TLS 1.3, or the platform verifier fails.
+    #[error("cannot build the database's TLS configuration")]
+    Tls(#[source] rustls::Error),
 }
 
 /// The connections that count the transactions of one database.
@@ -96,8 +149,13 @@ impl Transactions {
     ///
     /// # Errors
     ///
-    /// [`DatabaseError::Connect`] when a connection fails, and
-    /// [`DatabaseError::Query`] when the database cannot be named or the
+    /// [`DatabaseError::Transport`] when the URL reaches a host on the
+    /// network short of `sslmode=verify-full`, [`DatabaseError::KeywordForm`],
+    /// [`DatabaseError::Home`], [`DatabaseError::Pem`],
+    /// [`DatabaseError::Anchor`], [`DatabaseError::NoCertificate`],
+    /// [`DatabaseError::Verifier`] or [`DatabaseError::Tls`] when its TLS
+    /// cannot be set up, [`DatabaseError::Connect`] when a connection fails,
+    /// and [`DatabaseError::Query`] when the database cannot be named or the
     /// watcher's statement cannot be prepared.
     pub async fn connect(url: &SecretUrl) -> Result<Self, DatabaseError> {
         let client = open(url).await?;
@@ -212,19 +270,29 @@ impl Transactions {
     }
 }
 
-/// Opens a plain connection to `url`, its driver on a task of its own.
+/// Opens a connection to `url` as [`transport::reach`] judges it, its
+/// driver on a task of its own.
 async fn open(url: &SecretUrl) -> Result<Client, DatabaseError> {
-    let (client, connection) =
-        tokio_postgres::connect(url.expose(), NoTls)
-            .await
-            .map_err(|source| DatabaseError::Connect {
-                url: url.redacted(),
-                source,
-            })?;
+    let refused = |source| DatabaseError::Connect {
+        url: url.redacted(),
+        source,
+    };
     // The connection future ends when the client is dropped; its error then
     // surfaces through the next query of the client.
-    drop(tokio::spawn(connection));
-    Ok(client)
+    match transport::reach(url)? {
+        Reach::Local => {
+            let (client, connection) = tokio_postgres::connect(url.expose(), NoTls)
+                .await
+                .map_err(refused)?;
+            drop(tokio::spawn(connection));
+            Ok(client)
+        }
+        Reach::Verified { config, tls } => {
+            let (client, connection) = config.connect(tls).await.map_err(refused)?;
+            drop(tokio::spawn(connection));
+            Ok(client)
+        }
+    }
 }
 
 /// One client backend as a sample shows it, its times in microseconds

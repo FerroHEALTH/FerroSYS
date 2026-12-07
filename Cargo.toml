@@ -40,7 +40,7 @@ schemars = { version = "1.2.2", default-features = false, features = ["derive", 
 # of the crates built on it; cargo-semver-checks keeps every patch compatible
 # (https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#caret-requirements).
 ferrohealth-secret = { path = "crates/ferrohealth-secret", version = "0.2.1" }
-ferrohealth-config = { path = "crates/ferrohealth-config", version = "0.5.0" }
+ferrohealth-config = { path = "crates/ferrohealth-config", version = "0.5.2" }
 # ferrohealth-telemetry: the console, the request log, and one OpenTelemetry
 # provider read by Prometheus and pushed over OTLP, on the lines FerroFED
 # resolves. Verified against crates.io on 2026-10-26.
@@ -116,6 +116,11 @@ x509-ocsp = { version = "0.3.0-rc.0", default-features = false }
 hdrhistogram = { version = "7.6.0", default-features = false, features = ["serialization"] }
 base64 = "0.23.1"
 tokio-postgres = { version = "0.7.18", default-features = false, features = ["runtime"] }
+# ferrohealth-perf reaches a database on the network over rustls with the
+# family provider: the tokio-postgres connector FerroBRIDGE and FerroFED
+# use, on the rustls and tokio-rustls lines above. Verified against
+# crates.io on 2026-12-07: 0.14.0 is the newest release.
+tokio-postgres-rustls = { version = "0.14.0", default-features = false, features = ["aws-lc-rs"] }
 # ferrohealth-perf's MLLP client verifies a TLS listener against the
 # platform's roots beside the plan's, as reqwest does for its HTTP requests,
 # on the line reqwest resolves. Verified against crates.io on 2026-11-08.
