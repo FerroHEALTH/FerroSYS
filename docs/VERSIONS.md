@@ -21,16 +21,18 @@ beside the copy. Move a pin here, re-run the script, and commit both.
 
 Scripts one FerroHEALTH repository owns and the others vendor verbatim
 (#584). A row pins a copy to its master: the repository that holds the master
-at the same path, the master commit, and the sha256 of the file there. A pin
-of `master` marks a script this repository owns. CI runs
+at the same path, the master commit, and the sha256 of the file there; a
+path ending in `/` pins every file of that directory through one digest. A
+pin of `master` marks a script this repository owns. CI runs
 `scripts/checks/family-scripts.sh --check`, which fails when a copy's sha256
-differs from its pin. Never fix a copy in place: fix the master, then run
-`scripts/checks/family-scripts.sh` to re-vendor every pinned copy and move
-its pin.
+differs from its pin, and `scripts/checks/pin-freshness.sh` reports a pin
+behind its master's newest commit as stale. Never fix a copy in place: fix
+the master, then run `scripts/checks/family-scripts.sh` to re-vendor every
+pinned copy and move its pin.
 
 | Script | Master | Pin |
 |---|---|---|
-| `scripts/checks/badge-logos/logo.sh` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `413065bbfd798b4ea0cd40aaa5e113ed80ac7e24c42383af1e37de4e9cdde0b5` |
+| `scripts/checks/badge-logos/` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `354b6bd5c6102c25136a87e8b4fe0e221dead849a52f696df4026cb18705aded` |
 | `scripts/checks/pin-freshness.sh` | `FerroHEALTH/FerroSYS` | `master` (FerroAUDIT vendors it) |
 | `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | `master` (every family repository with a pinned copy vendors it) |
 
