@@ -96,6 +96,19 @@ ferrohealth-perf compare --report target/perf/latest.json
 | `--update` | off | write the entry of the runner's host shape from a run that passes |
 | `--runs` | `5` | the load phases `--update` measures, at least 2 |
 
+A database URL holds the family transport rule
+(`ferrohealth_config::libpq::judge_transport`): a loopback host,
+`localhost` or a Unix socket is reached as its URL is written, and a host
+on the network only with `sslmode=verify-full`. That mode is spoken over
+TLS 1.3 alone, the server's chain verified against the CA certificates of
+`sslrootcert` (a PEM file; `system` takes the platform's roots, and a URL
+that names none reads libpq's `~/.postgresql/root.crt`) and its
+certificate against the host, so name it in a `postgres://` URL:
+
+```sh
+--database-url "postgres://perf@db.internal/records?sslmode=verify-full&sslrootcert=/etc/perf/db-ca.pem"
+```
+
 `ferrohealth-perf ab ...` measures the base and the head of a change side
 by side ([Judging a change against its base](#judging-a-change-against-its-base)).
 `ferrohealth-perf merge --baseline perf/baseline.toml JOB...` merges the

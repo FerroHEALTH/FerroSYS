@@ -10,6 +10,31 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.27.0]
+
+### Added
+
+- The database client reaches a host on the network over verified TLS
+  (#590). A URL with `sslmode=verify-full` is spoken over rustls with the
+  family provider and TLS 1.3 alone, the server's chain verified against
+  the roots of `sslrootcert` (a PEM file, `system` for the platform's
+  roots, libpq's `~/.postgresql/root.crt` when the URL names none) and its
+  certificate against the host. `verify-full` is read from a `postgres://`
+  URL; the same mode in a keyword/value string is refused with
+  `DatabaseError::KeywordForm`.
+
+### Changed
+
+- Breaking: a database URL is held to the transport rule of
+  `ferrohealth_config::libpq::judge_transport` under the production
+  profile, with no escape hatch (#590). A host on the network named with
+  any `sslmode` short of `verify-full`, or with none, is refused before a
+  connection is tried, where it was connected to in the clear. A loopback
+  host, `localhost` and a Unix socket are reached as their URL is written,
+  as before. `DatabaseError` gains the variants `Transport`,
+  `KeywordForm`, `Home`, `Pem`, `Anchor`, `NoCertificate`, `Verifier` and
+  `Tls`; a consumer of the library that matches it exhaustively adds them.
+
 ## [0.26.1] - 2026-12-04
 
 ### Fixed

@@ -11,6 +11,7 @@ mod ab;
 mod assertion;
 mod bindings;
 mod cli;
+mod database_tls;
 mod load;
 mod mllp;
 mod plant;
