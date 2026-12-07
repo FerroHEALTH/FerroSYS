@@ -32,6 +32,10 @@
 # <path>", with the run named by $RUN_URL. --dry-run prints each title and
 # body and calls no `gh`, which is what a pull request runs.
 set -euo pipefail
+# A relative REPORT names a file under the caller's directory, read before the cd.
+if [[ "${1:-}" == --file && -n "${2:-}" && "$2" != /* ]]; then
+  set -- "$1" "$PWD/$2" "${@:3}"
+fi
 cd "$(dirname "$0")/../.."
 
 # One "image<TAB>upstream repository" record per line: a CI tool run from its
