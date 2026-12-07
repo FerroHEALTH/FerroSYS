@@ -7,9 +7,11 @@
 # scripts/checks/pin-freshness.sh --tools reads every tool
 # taiki-e/install-action installs against the newest version the manifest of
 # the pinned action release lists, and every digest-pinned tool image against
-# its project's newest release. Each tool behind gets one issue, kept open and
-# rewritten while the pin stays behind. A pull request that changes the lane
-# runs it as a dry run that files nothing.
+# its project's newest release, and every family script pinned in
+# docs/VERSIONS.md against its master's newest commit. Each pin behind gets
+# one issue, kept open and rewritten while the pin stays behind, filed by
+# scripts/checks/pin-freshness.sh --file. A pull request that changes the lane
+# runs the filing as a dry run that prints what it would file.
 #
 # It opens an issue rather than failing: a newer tool release is not a broken
 # build. It fails only when a manifest or a release could not be read.
@@ -59,45 +61,20 @@ jobs:
           cat tools.txt
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
-      - name: Open or update one issue per CI tool behind
-        if: github.event_name != 'pull_request'
+      # A pull request runs the same filing as a dry run, which prints each
+      # title and body and calls no gh.
+      - name: Open or update one issue per pin behind
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          awk '$1 == "STALE" { tool = $2; sub(/:$/, "", tool); print tool }' tools.txt | sort -u > behind.txt
-          while read -r tool; do
-            if ! [[ "$tool" =~ ^[A-Za-z0-9._/-]+$ ]]; then
-              echo "not a tool name: $tool" >&2
-              exit 1
-            fi
-            title="CI tool pin behind: $tool"
-            {
-              echo "\`scripts/checks/pin-freshness.sh --tools\` found \`$tool\` pinned behind."
-              echo
-              echo '```text'
-              grep -F "STALE      $tool: " tools.txt
-              echo '```'
-              echo
-              echo "A tool taiki-e/install-action installs moves to the newest version the manifest"
-              echo "of the pinned action lists, or the action moves first; a digest-pinned image"
-              echo "moves to the release's tag and digest. Then re-run the gates."
-              echo
-              echo "Reported by [this run]($RUN_URL)."
-            } > body.md
-            number="$(gh issue list --state open --limit 500 --json number,title \
-              --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
-            if [ -n "$number" ]; then
-              gh issue edit "$number" --body-file body.md
-              echo "updated #$number for $tool"
-            else
-              # This job's default token may not read the organisation's issue
-              # types, and then the issue lands with its label alone.
-              bash scripts/gh/fields.sh new task medium low \
-                --title "$title" --body-file body.md --label ci
-            fi
-          done < behind.txt
+          if [ "$EVENT" = pull_request ]; then
+            bash scripts/checks/pin-freshness.sh --file tools.txt --dry-run
+          else
+            bash scripts/checks/pin-freshness.sh --file tools.txt
+          fi
 
       # 2 means a manifest or a release could not be read: the comparison is
       # incomplete, so the job fails after filing what it could compare.
