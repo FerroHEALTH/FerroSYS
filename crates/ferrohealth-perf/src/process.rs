@@ -10,7 +10,8 @@
 //! `cpu.stat` `usage_usec`, and `memory.current` less the `inactive_file` of
 //! `memory.stat`, the working set (Linux, "Control Group v2", Memory and CPU
 //! interface files). The Docker socket is never asked. On a system without
-//! `/proc` both readings are unavailable, never guessed.
+//! `/proc`, or for a server whose process the runner cannot see, both
+//! readings are unavailable, never guessed.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -24,6 +25,9 @@ pub enum Target {
     Pid(u32),
     /// A cgroup v2 directory, such as a container's.
     Cgroup(PathBuf),
+    /// A server whose process the runner cannot see, such as one in a
+    /// virtual machine or on another host: its CPU and memory are not read.
+    Unseen,
 }
 
 impl Target {
@@ -33,6 +37,10 @@ impl Target {
         match self {
             Self::Pid(pid) => format!("process {pid}"),
             Self::Cgroup(path) => format!("cgroup {}", path.display()),
+            Self::Unseen => {
+                "a server whose process this runner cannot see (its CPU and memory are not read)"
+                    .to_owned()
+            }
         }
     }
 }
@@ -128,11 +136,12 @@ impl Probe {
     /// [`ProcessError::Gone`] when the process or cgroup does not exist on a
     /// system that has them, and [`ProcessError::Read`] or
     /// [`ProcessError::Format`] when one of its files cannot be read or
-    /// parsed.
+    /// parsed. A [`Target::Unseen`] reads as a sample with neither value.
     pub fn sample(&self) -> Result<Sample, ProcessError> {
         match &self.target {
             Target::Pid(pid) => self.sample_pid(*pid),
             Target::Cgroup(dir) => sample_cgroup(dir),
+            Target::Unseen => Ok(Sample::default()),
         }
     }
 
@@ -300,6 +309,13 @@ mod tests {
 
     const STAT: &str = "4242 (my (odd) server) S 1 4242 4242 0 -1 4194560 2000 0 3 0 \
                         150 50 0 0 20 0 9 0 1234 123456789 4000 18446744073709551615";
+
+    #[test]
+    fn an_unseen_server_reads_as_neither_value() {
+        let probe = Probe::with_proc_root(Target::Unseen, PathBuf::from("/nonexistent"));
+        assert_eq!(Sample::default(), probe.sample().unwrap());
+        assert!(Target::Unseen.describe().contains("not read"));
+    }
 
     #[test]
     fn the_cpu_ticks_count_past_a_command_with_parentheses() {

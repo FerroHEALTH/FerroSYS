@@ -179,6 +179,12 @@ pub fn judge(
         });
     }
     phase_problems(report, &mut problems)?;
+    if load.cpu_ms.is_none() {
+        warnings.push("the server's CPU under load was not read".to_owned());
+    }
+    if load.peak_memory_bytes.is_none() {
+        warnings.push("the server's memory under load was not read".to_owned());
+    }
     let metrics = crate::metric::of(load)?;
     match baseline {
         // NOTE: no specification governs this: our own design; a stalled first phase is named by its own problem, never as a missing baseline.

@@ -10,6 +10,26 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-07
+
+### Added
+
+- `ferrohealth-perf run --no-process` runs against a server whose process
+  the runner cannot see, such as one in a Podman machine's virtual machine
+  or on another host (#588). The load phases and their latencies are
+  measured as before; the server's CPU and memory are not read, the report
+  and the summary name the target as one whose CPU and memory are not
+  read, and the verdict notes each reading it lacks, never a zero. The flag
+  cannot be combined with `--pid`, `--cgroup`, `--container` or `--update`.
+- The verdict notes a load phase whose CPU or memory was not read, whatever
+  the target.
+
+### Changed
+
+- Breaking: `process::Target` gains the variant `Unseen`, which reads as a
+  sample with neither value; a consumer of the library that matches it
+  exhaustively adds it.
+
 ## [0.27.0] - 2026-12-07
 
 ### Added
