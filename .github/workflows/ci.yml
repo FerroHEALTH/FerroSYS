@@ -61,7 +61,7 @@ jobs:
           fetch-depth: 0
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
-          tool: zizmor@1.31.1,shellcheck@0.11.0
+          tool: zizmor@1.33.1,shellcheck@0.11.0
       - name: zizmor audits .github
         if: ${{ !cancelled() }}
         # GH_TOKEN enables the online audits (impostor-commit verifies every
