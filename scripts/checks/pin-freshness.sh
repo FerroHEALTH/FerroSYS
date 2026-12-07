@@ -10,6 +10,7 @@
 # docs/VERSIONS.md (scripts/checks/family-scripts.sh).
 #
 #   scripts/checks/pin-freshness.sh --tools
+#   scripts/checks/pin-freshness.sh --file REPORT [--dry-run]
 #   scripts/checks/pin-freshness.sh --self-test
 #
 # A tool taiki-e/install-action installs is read against the newest version
@@ -22,9 +23,14 @@
 # --stale). Needs an authenticated `gh`, awk, curl and jq.
 # `--self-test` runs the readers over fixtures and needs no network.
 #
-# Exit 0 when every pin is current, 1 when at least one is behind (each such
-# line starts with STALE), 2 when a manifest or a release could not be read,
-# so a network failure never reads as a fresh pin.
+# --tools exits 0 when every pin is current, 1 when at least one is behind
+# (each such line starts with STALE), 2 when a manifest or a release could not
+# be read, so a network failure never reads as a fresh pin.
+#
+# --file opens or updates one issue per pin behind in REPORT, the output of
+# --tools, titled "CI tool pin behind: <tool>" or "Family script pin behind:
+# <path>", with the run named by $RUN_URL. --dry-run prints each title and
+# body and calls no `gh`, which is what a pull request runs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -149,6 +155,87 @@ tools_check() {
   done <<< "$WATCHED_IMAGES"
 }
 
+# --- Filing (--file) -----------------------------------------------------------
+
+# stale_keys REPORT: the tool, image or path of each STALE line, sorted and
+# unique.
+stale_keys() {
+  awk '$1 == "STALE" { key = $2; sub(/:$/, "", key); print key }' "$1" | LC_ALL=C sort -u
+}
+
+# is_family_pin KEY: whether KEY is a family script pin. Such a pin names a
+# path in this tree (family-scripts.sh --check fails on a pinned path that is
+# missing); a tool or an image names none.
+is_family_pin() {
+  [[ "$1" == */* && -e "$1" ]]
+}
+
+# issue_title KEY: the title of the issue for the pin KEY.
+issue_title() {
+  if is_family_pin "$1"; then
+    printf 'Family script pin behind: %s\n' "$1"
+  else
+    printf 'CI tool pin behind: %s\n' "$1"
+  fi
+}
+
+# issue_body KEY REPORT: the body of the issue for the pin KEY.
+issue_body() {
+  local key="$1" report="$2"
+  echo "\`scripts/checks/pin-freshness.sh --tools\` found \`$key\` pinned behind."
+  echo
+  echo '```text'
+  awk -v key="$key:" '$1 == "STALE" && $2 == key' "$report"
+  echo '```'
+  echo
+  if is_family_pin "$key"; then
+    echo "This repository vendors \`$key\` from its master. Run"
+    echo "\`scripts/checks/family-scripts.sh $key\` to re-vendor it and move its pin in"
+    echo "docs/VERSIONS.md, then re-run the gates."
+  else
+    echo "A tool taiki-e/install-action installs moves to the newest version the manifest"
+    echo "of the pinned action lists, or the action moves first; a digest-pinned image"
+    echo "moves to the release's tag and digest. Then re-run the gates."
+  fi
+  if [[ -n "${RUN_URL:-}" ]]; then
+    echo
+    echo "Reported by [this run]($RUN_URL)."
+  fi
+}
+
+# file_issues REPORT DRY_RUN: opens or updates one issue per pin behind in
+# REPORT, or with DRY_RUN 1 prints what it would file.
+file_issues() {
+  local report="$1" dry_run="$2" key title body number
+  [[ -r "$report" ]] || { echo "pin-freshness: cannot read the report $report" >&2; return 2; }
+  body="$(mktemp)"
+  while IFS= read -r key; do
+    if ! [[ "$key" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+      echo "pin-freshness: not a tool, image or path: $key" >&2
+      rm "$body"
+      return 2
+    fi
+    title="$(issue_title "$key")"
+    issue_body "$key" "$report" > "$body"
+    if [[ "$dry_run" -eq 1 ]]; then
+      printf 'would open or update: %s\n' "$title"
+      sed 's/^/  /' "$body"
+      continue
+    fi
+    number="$(gh issue list --state open --limit 500 --json number,title \
+      --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+    if [[ -n "$number" ]]; then
+      gh issue edit "$number" --body-file "$body"
+      echo "updated #$number: $title"
+    else
+      # A scheduled job's default token may not read the organisation's issue
+      # types, and then the issue lands with its label alone.
+      bash scripts/gh/fields.sh new task medium low --title "$title" --body-file "$body" --label ci
+    fi
+  done < <(stale_keys "$report")
+  rm "$body"
+}
+
 # Runs the tool-pin readers over fixtures, with no network.
 tools_self_test() {
   local failures=0 scratch got
@@ -186,7 +273,24 @@ tools_self_test() {
   case "$got" in *"does not list"*) ;; *) check "a pin the manifest does not list" "$got" "a pin outside the manifest" ;; esac
   got="$(manifest_verdict cargo-deny 0.22.1 c f <<< 'not json')"
   check UNREADABLE "${got%% *}" "a manifest that is no JSON"
-  rm "$scratch/a.yml" "$scratch/b.yml"
+  printf '%s\n' 'STALE      zizmor: pinned 1.2.3, the manifest of taiki-e/install-action@c lists 1.2.4 (f)' \
+    'current    shellcheck 0.11.0 (f)' \
+    'STALE      rhysd/actionlint: pinned 1.7.11, newest upstream release v1.7.12 (u)' \
+    'STALE      scripts/checks/pin-freshness.sh: pinned FerroHEALTH/FerroSYS@a, the master has b (u); run scripts/checks/family-scripts.sh' \
+    >"$scratch/report.txt"
+  got="$(stale_keys "$scratch/report.txt" | paste -sd ' ' -)"
+  check "rhysd/actionlint scripts/checks/pin-freshness.sh zizmor" "$got" "the pins behind in a report"
+  check "CI tool pin behind: zizmor" "$(issue_title zizmor)" "the title for a tool"
+  check "CI tool pin behind: rhysd/actionlint" "$(issue_title rhysd/actionlint)" "the title for an image"
+  check "Family script pin behind: scripts/checks/pin-freshness.sh" \
+    "$(issue_title scripts/checks/pin-freshness.sh)" "the title for a family script"
+  got="$(file_issues "$scratch/report.txt" 1 | grep -c '^would open or update: ')"
+  check 3 "$got" "the issues a dry run would file"
+  got="$(issue_body scripts/checks/pin-freshness.sh "$scratch/report.txt" | grep -c 'family-scripts.sh scripts/checks/pin-freshness.sh')"
+  check 1 "$got" "the re-vendor advice for a family script"
+  got="$(issue_body zizmor "$scratch/report.txt" | grep -c '^STALE      zizmor: ')"
+  check 1 "$got" "the STALE line in a tool's body"
+  rm "$scratch/a.yml" "$scratch/b.yml" "$scratch/report.txt"
   rmdir "$scratch"
   [[ "$failures" -eq 0 ]]
 }
@@ -211,12 +315,20 @@ case "${1:-}" in
     [[ "$unreadable" -eq 0 ]] || exit 2
     exit "$stale"
     ;;
+  --file)
+    [[ -n "${2:-}" ]] || { echo "usage: scripts/checks/pin-freshness.sh --file REPORT [--dry-run]" >&2; exit 2; }
+    case "${3:-}" in
+      "") file_issues "$2" 0 ;;
+      --dry-run) file_issues "$2" 1 ;;
+      *) echo "usage: scripts/checks/pin-freshness.sh --file REPORT [--dry-run]" >&2; exit 2 ;;
+    esac
+    ;;
   --self-test)
     tools_self_test || exit 1
     echo "pin-freshness: self-test passed"
     ;;
   *)
-    echo "usage: scripts/checks/pin-freshness.sh --tools | --self-test" >&2
+    echo "usage: scripts/checks/pin-freshness.sh --tools | --file REPORT [--dry-run] | --self-test" >&2
     exit 2
     ;;
 esac
