@@ -118,6 +118,14 @@ jobs:
       - name: The post-quantum inventory, its table and its README badge agree
         if: ${{ !cancelled() }}
         run: bash scripts/checks/post-quantum.sh --check
+      # Each script another family repository owns matches the pin of its
+      # master in docs/VERSIONS.md (#584). No specification governs the gate:
+      # our own design.
+      - name: Every vendored family script matches its master's pin
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/checks/family-scripts.sh --self-test
+          bash scripts/checks/family-scripts.sh --check
       - name: Comment style
         if: ${{ !cancelled() }}
         run: bash scripts/checks/comment-style.sh --all
