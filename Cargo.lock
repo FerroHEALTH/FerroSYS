@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.16.3"
+version = "0.16.4"
 dependencies = [
  "allocation-counter",
  "aws-lc-rs",

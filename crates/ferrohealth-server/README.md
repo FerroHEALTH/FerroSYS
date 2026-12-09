@@ -118,6 +118,17 @@ runs the same stack, the same health routes and the same shutdown.
   `script-src 'self'; style-src 'self'` with no nonce for a server-rendered
   one (`ConsoleHeaders::server_rendered`), and `same_origin`, which refuses
   a state-changing request another site sent.
+- `test_peer` (feature `test-peer`, enabled in a product's
+  `[dev-dependencies]` only) is the TLS 1.3 key exchange test peer and
+  probe. `KxPeer` listens on a loopback port, offers only the groups a test
+  names, answers one request with `204` and records the group each
+  connection agreed on, even when the client then refuses its certificate;
+  `KxPeer::start_trusted` presents a certificate under an authority the
+  test can trust, and `KxPeer::serving` runs the same peer over a
+  configuration of the test's own. `kx_probe` is the client a listener is
+  tested with: it offers only the test's groups and returns the one agreed
+  on, X25519MLKEM768 (RFC 10024) for a hybrid side and X25519 for a
+  classical-only one.
 
 ## Use
 

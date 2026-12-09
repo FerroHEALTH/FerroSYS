@@ -51,7 +51,8 @@
 //! [`build_info`] the build facts and the boot banner,
 //! and `console` (feature `console`) the browser security headers of an
 //! operator console, with `same_origin` the check of its state-changing
-//! requests.
+//! requests. `test_peer` (feature `test-peer`, for a product's
+//! `[dev-dependencies]`) is the TLS 1.3 key exchange test peer and probe.
 //!
 //! The stack answers with the status codes and `Retry-After` of RFC 9110
 //! and writes the problem details of RFC 9457; no specification governs
@@ -83,5 +84,7 @@ pub mod serve;
 pub mod stack;
 #[cfg(feature = "otlp")]
 pub mod telemetry;
+#[cfg(feature = "test-peer")]
+pub mod test_peer;
 pub mod tls;
 pub mod tls_client;

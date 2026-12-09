@@ -10,6 +10,31 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-09
+
+### Added
+
+- `test_peer`, behind the new feature `test-peer`, the TLS 1.3 key exchange
+  test peer and probe a product's post-quantum tests run against, so no
+  product keeps a copy of its own (#632). Enable it in `[dev-dependencies]`
+  only. `KxPeer::start(groups)` listens on a loopback port with a
+  self-signed certificate for `localhost`, offers exactly `groups` over the
+  aws-lc-rs provider, answers one HTTP request with `204`, and records what
+  it saw of each connection (`Handshake`: the agreed `NamedGroup`, whether
+  the handshake completed, and how many client certificates were shown),
+  including the group of a client that then refuses the certificate.
+  `KxPeer::start_trusted(groups)` presents a certificate for `localhost` and
+  `127.0.0.1` under an authority the test trusts through `roots()` or
+  `trust_pem()`, so a verifying client completes its request, and
+  `KxPeer::serving(config, trust_pem)` runs the same recording peer over a
+  `ServerConfig` of the test's own, such as ML-DSA material with a client
+  certificate check. `first()`, `agreed(index)` and `handshake(index)` wait
+  up to ten seconds and name a connection that never came with
+  `NotRecorded`. `kx_probe(address, server_name, roots, groups)` completes a
+  handshake with a listener offering exactly `groups` and returns the group
+  agreed on: X25519MLKEM768 (RFC 10024) between hybrid sides, X25519 where
+  either side is classical-only (RFC 8446 §4.2.7).
+
 ## [0.16.3] - 2026-12-06
 
 ### Fixed
