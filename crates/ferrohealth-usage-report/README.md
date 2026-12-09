@@ -46,7 +46,7 @@ own `status`.
 
 ```toml
 [dependencies]
-ferrohealth-usage-report = "=0.8.0"
+ferrohealth-usage-report = "=0.9.0"
 ```
 
 Pin the version exactly, as every FerroHEALTH product does.
