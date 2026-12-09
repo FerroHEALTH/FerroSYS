@@ -20,8 +20,9 @@
 # so a run still reports every finding.
 #
 # A merge group runs the light set: the guards without the publish dry run,
-# rustfmt, cargo-deny and the advisory-exception check, and every test target
-# compiled with every feature and the unit tests run. The pull request ran the full suite on the same change.
+# rustfmt, clippy, cargo-deny and the advisory-exception check, and every test
+# target compiled with every feature and the unit tests run. The pull request
+# ran the full suite on the same change.
 #
 # The `conclusion` job is the single required status check on main.
 name: CI
@@ -246,16 +247,18 @@ jobs:
         run: cargo fmt --all --check
       # Each crate is linted with its default features and with every
       # feature, the two builds a product links.
+      # NOTE: owner decision 2026-12-09 (#616), superseding the 2026-11-25
+      # skip: clippy runs in a merge group, as two PRs green alone can fail it.
       - name: clippy
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: clippy with every feature
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       # The documents a console's browser half reads compile for wasm32 with
       # no feature: today the readiness document of ferrohealth-health.
       - name: wasm32 documents
-        if: ${{ !cancelled() && github.event_name != 'merge_group' }}
+        if: ${{ !cancelled() }}
         run: cargo clippy -p ferrohealth-health --target wasm32-unknown-unknown --locked -- -D warnings
       - name: rustdoc
         if: ${{ !cancelled() && github.event_name != 'merge_group' }}
