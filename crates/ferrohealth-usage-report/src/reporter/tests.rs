@@ -109,14 +109,17 @@ fn assert_valid(report: &Value) {
 }
 
 fn reporter(collector: &str, state_dir: &Path) -> Reporter<Pix> {
-    reporter_of(&UsageReportSection {
-        endpoint: Endpoint::new(collector).expect("a loopback collector"),
-        state_dir: Some(state_dir.to_path_buf()),
-        ..UsageReportSection::default()
-    })
+    reporter_of(
+        &UsageReportSection {
+            endpoint: Endpoint::new(collector).expect("a loopback collector"),
+            state_dir: Some(state_dir.to_path_buf()),
+            ..UsageReportSection::default()
+        },
+        Pix,
+    )
 }
 
-fn reporter_of(section: &UsageReportSection) -> Reporter<Pix> {
+fn reporter_of<P: ProductSection>(section: &UsageReportSection, product: P) -> Reporter<P> {
     let prepared = prepare(section, None).expect("the report runs");
     let window = Arc::new(Window::new(grouping));
     window.record(
@@ -145,7 +148,7 @@ fn reporter_of(section: &UsageReportSection) -> Reporter<Pix> {
             licence: LicenceGrant::NonCommercial,
         },
         prepared,
-        Arc::new(Pix),
+        Arc::new(product),
         window,
         Instant::now(),
     )
@@ -236,6 +239,67 @@ async fn a_report_reaches_the_collector_and_a_refusal_keeps_its_status() {
     let start: Value =
         serde_json::from_slice(&received.first().expect("the start").body).expect("JSON");
     assert_valid(&start);
+}
+
+#[derive(Debug, serde::Serialize)]
+struct TaskStatus {
+    store: &'static str,
+    auth: bool,
+}
+
+#[derive(Debug)]
+struct Task;
+
+impl ProductSection for Task {
+    type Status = TaskStatus;
+    const PRODUCT: Product = Product::Task;
+
+    fn status(&self) -> impl Future<Output = TaskStatus> + Send {
+        std::future::ready(TaskStatus {
+            store: "postgres",
+            auth: true,
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_ferrotask_start_report_reaches_the_collector_and_validates() {
+    let collector = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/report"))
+        .and(header("user-agent", "ferrotask/0.1.0"))
+        .respond_with(ResponseTemplate::new(202))
+        .mount(&collector)
+        .await;
+    let dir = tempfile::tempdir().expect("a state directory");
+    let section = UsageReportSection {
+        endpoint: Endpoint::new(&format!("{}/v1/report", collector.uri()))
+            .expect("a loopback collector"),
+        state_dir: Some(dir.path().to_path_buf()),
+        ..UsageReportSection::default()
+    };
+    let reporter = reporter_of(&section, Task);
+    assert_eq!(
+        StartOutcome::Sent(StatusCode::ACCEPTED),
+        reporter.send_start().await.expect("the start is sent")
+    );
+    let received = collector
+        .received_requests()
+        .await
+        .expect("the requests are recorded");
+    let start: Value =
+        serde_json::from_slice(&received.first().expect("the start").body).expect("JSON");
+    assert_valid(&start);
+    assert_eq!("ferrotask", start["product"]);
+    assert_eq!("postgres", start["status"]["store"]);
+    let daily =
+        serde_json::to_value(reporter.daily_report().await).expect("the daily report serializes");
+    assert_valid(&daily);
+    assert_eq!("ferrotask", daily["product"]);
+    assert!(
+        daily["metrics"]["window_24h"]["groups"]["pdqm_search"].is_object(),
+        "{daily:#}"
+    );
 }
 
 #[tokio::test]

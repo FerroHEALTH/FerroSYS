@@ -573,6 +573,7 @@ const fn product_name(product: Product) -> &'static str {
         Product::Bridge => "ferrobridge",
         Product::Fed => "ferrofed",
         Product::Pix => "ferropix",
+        Product::Task => "ferrotask",
     }
 }
 

@@ -83,6 +83,9 @@ pub enum Product {
     /// FerroPIX.
     #[serde(rename = "ferropix")]
     Pix,
+    /// FerroTASK.
+    #[serde(rename = "ferrotask")]
+    Task,
 }
 
 /// The licence grant the installation runs under.
