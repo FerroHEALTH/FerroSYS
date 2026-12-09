@@ -369,7 +369,8 @@ released by the tag `ferrohealth-config-vX.Y.Z`.
   value and source, secrets shown as `***` through the types of
   `ferrohealth-secret` (#14).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.3...HEAD
+[0.5.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.2...ferrohealth-config-v0.5.3
 [0.5.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.1...ferrohealth-config-v0.5.2
 [0.5.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.5.0...ferrohealth-config-v0.5.1
 [0.5.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-config-v0.4.5...ferrohealth-config-v0.5.0
