@@ -32,7 +32,7 @@ pinned copy and move its pin.
 
 | Script | Master | Pin |
 |---|---|---|
-| `scripts/checks/badge-logos/` | `FerroHEALTH/FerroSMART` | commit `f2fd6b7cb2e3622c0eff8159c12147ba917d3f6d`, sha256 `354b6bd5c6102c25136a87e8b4fe0e221dead849a52f696df4026cb18705aded` |
+| `scripts/checks/badge-logos/` | `FerroHEALTH/FerroSMART` | commit `0203d3fa8ac33fca5d1e3874550cfd2d22480ae1`, sha256 `2043758345e2057796c3b91ee351fa6aa57d6712fbe6b0c1927e0802a85cf919` |
 | `scripts/checks/pin-freshness.sh` | `FerroHEALTH/FerroSYS` | `master` (FerroAUDIT vendors it) |
 | `scripts/checks/family-scripts.sh` | `FerroHEALTH/FerroSYS` | `master` (every family repository with a pinned copy vendors it) |
 

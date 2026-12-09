@@ -59,6 +59,8 @@
 - [Family memories in every repo](family-memories-every-repo.md): a family-wide owner rule goes into every FerroHEALTH repo's `.claude/memory` through a merged PR; owner 2026-11-23
 - [Mermaid diagrams](mermaid-diagrams.md): every diagram is a mermaid block, never ASCII art; render each fence before a PR; owner 2026-11-24
 - [Merge queue is light](merge-queue-light.md): the merge-group run is the guards, rustfmt, cargo-deny, clippy and a unit-test smoke set; the full suite runs on the pull request and on main; owner 2026-11-25; clippy back in the queue 2026-12-09
+- [Every measure a badge](every-measure-a-badge.md): every conformance measurement shows as a generated README badge held by CI, short label and count, minimal text around the badges; owner 2026-11-27
+- [Badge icons](badge-icons.md): every README badge shows an icon and a label from the family vocabulary (githubactions, github, the scale and shield-check pictograms, rust, docsdotrs, docker, mdbook, sonarqubecloud, europeanunion, openid, the badge-logos pictograms for specifications), held by `badge_logo_readme` in CI; owner 2026-12-09
 - [Act on the named scope](act-on-the-named-scope.md): a bulk action on
   issues, PRs or repos covers only the repository or set the owner named; it
   is never widened to the whole family on the orchestrator's own reading
@@ -75,9 +77,6 @@
   conformance badge, self-assessment or pass list below 100% is challenged,
   including rows marked not-applicable, upstream or partly met; none is
   accepted without spec evidence
-- [Every measure a badge](every-measure-a-badge.md): Every conformance
-  measurement a FerroHEALTH product makes shows as a README badge generated
-  from the committed data and held by CI, as FerroBRIDGE does
 - [FerroSMART v1 not yet](ferrosmart-v1-not-yet.md): Do not start work on
   FerroSMART's ferrosmart-v1.0.0 milestone until the owner says so
 - [FerroUI in scope for components](ferroui-in-scope-for-components.md):
