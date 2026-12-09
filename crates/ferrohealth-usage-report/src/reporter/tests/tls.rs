@@ -13,7 +13,7 @@ use ferrohealth_config::tls::TlsVersion;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{NamedGroup, ProtocolVersion, ServerConfig, ServerConnection};
 
-use super::{ReportError, reporter_of};
+use super::{Pix, ReportError, reporter_of};
 use crate::section::{Endpoint, UsageReportSection};
 
 /// What the peer saw of one handshake: the version and the group it agreed
@@ -83,13 +83,16 @@ fn peer(versions: &[&'static rustls::SupportedProtocolVersion]) -> (SocketAddr, 
 /// ended.
 async fn send(address: SocketAddr, minimum: TlsVersion) -> ReportError {
     let dir = tempfile::tempdir().expect("a state directory");
-    let reporter = reporter_of(&UsageReportSection {
-        endpoint: Endpoint::new(&format!("https://{address}/v1/report"))
-            .expect("an https collector"),
-        state_dir: Some(dir.path().to_path_buf()),
-        min_version: minimum,
-        ..UsageReportSection::default()
-    });
+    let reporter = reporter_of(
+        &UsageReportSection {
+            endpoint: Endpoint::new(&format!("https://{address}/v1/report"))
+                .expect("an https collector"),
+            state_dir: Some(dir.path().to_path_buf()),
+            min_version: minimum,
+            ..UsageReportSection::default()
+        },
+        Pix,
+    );
     reporter
         .send_start()
         .await

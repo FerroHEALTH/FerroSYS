@@ -125,6 +125,13 @@ fn a_daily_report_reads_into_the_closed_types() {
     );
 }
 
+#[test]
+fn a_ferrotask_report_reads_as_ferrotask() {
+    let report = with(daily(), "/product", Some(json!("ferrotask")));
+    let read = read(&body(&report)).expect("the report reads");
+    assert_eq!(Product::Task, read.product);
+}
+
 /// A refused report: its name, the report, the member refused and the
 /// rule it breaks.
 type Case = (&'static str, Value, &'static str, fn(&Rule) -> bool);

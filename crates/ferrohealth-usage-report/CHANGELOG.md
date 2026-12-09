@@ -10,6 +10,16 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
+### Added
+
+- Breaking: `envelope::Product::Task`, FerroTASK, serialised as
+  `ferrotask` and named `ferrotask` in the report's user agent, so
+  FerroTASK implements `reporter::ProductSection` (#624). The vendored
+  FerroPULSE report envelope v2 admits the value. `Product` is matched
+  exhaustively, so a product that matches on it adds the arm.
+
 ## [0.8.0] - 2026-12-06
 
 ### Fixed
