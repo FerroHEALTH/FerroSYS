@@ -10,6 +10,21 @@ released by the tag `ferrohealth-config-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-09
+
+### Added
+
+- `libpq::judge_transport_strict(key, url)`: the PostgreSQL transport rule
+  with no exception, for a product that connects only over verified TLS
+  (#623). It passes a URL only with `sslmode=verify-full`, whatever host it
+  reaches, and refuses `disable`, `allow`, `prefer`, `require`, `verify-ca`
+  and no `sslmode` to a host on the network, a loopback host (IPv4, IPv6,
+  `localhost`) and a Unix socket alike, with the new
+  `libpq::TransportError::NotVerifyFull` naming the key and the mode. It
+  takes no profile and no escape hatch, reads both connection string forms
+  through the reader `judge_transport` uses, and never quotes the URL.
+  `judge_transport` is unchanged.
+
 ## [0.5.2] - 2026-12-06
 
 ### Fixed
