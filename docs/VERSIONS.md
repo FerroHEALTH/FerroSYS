@@ -43,7 +43,7 @@ digest the registry answered on the day of the pin.
 
 | Image | Pin | Used by |
 |---|---|---|
-| PostgreSQL | `postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60` (2026-11-21) | the `services` of the `nextest` job in `.github/workflows/ci.yml` and the `analyze` job in `.github/workflows/sonar.yml`, for the `pg_stat_database` cases of `ferrohealth-perf` |
+| PostgreSQL | `postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60` (2026-11-21) | `.github/actions/postgres-tls`, which the `nextest` job in `.github/workflows/ci.yml` and the `analyze` job in `.github/workflows/sonar.yml` run, for the `pg_stat_database` cases of `ferrohealth-perf` over TLS 1.3 with a development CA |
 
 ## Tools
 

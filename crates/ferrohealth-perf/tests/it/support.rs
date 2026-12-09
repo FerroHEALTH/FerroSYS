@@ -15,13 +15,16 @@
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use ferrohealth_secret::secret_url::SecretUrl;
+
 /// The variable that names what a planted process does.
 pub(crate) const PLANT: &str = "FERROHEALTH_PERF_PLANT";
 
 /// The variable that hands a `commit` plant its database.
 pub(crate) const PLANT_DATABASE: &str = "FERROHEALTH_PERF_PLANT_DATABASE";
 
-/// The variable that hands the tests a PostgreSQL superuser URL.
+/// The variable that hands the tests a PostgreSQL superuser URL, with
+/// `sslmode=verify-full` and the `sslrootcert` of the test server's CA.
 pub(crate) const DATABASE: &str = "FERROHEALTH_PERF_TEST_DATABASE_URL";
 
 /// A process this test started, killed on drop.
@@ -90,19 +93,21 @@ pub(crate) async fn fresh_database(admin: &str) -> String {
         std::process::id(),
         SEQUENCE.fetch_add(1, Ordering::Relaxed)
     );
-    let (client, connection) = tokio_postgres::connect(admin, tokio_postgres::NoTls)
+    connect(admin)
         .await
-        .unwrap();
-    let task = tokio::spawn(connection);
-    client
         .batch_execute(&format!("CREATE DATABASE {name}"))
         .await
         .unwrap();
-    drop(client);
-    task.await.unwrap().unwrap();
     let mut url = url::Url::parse(admin).unwrap();
     url.set_path(&format!("/{name}"));
     url.to_string()
+}
+
+/// A connection to `url` over verified TLS, as the tool opens one.
+pub(crate) async fn connect(url: &str) -> tokio_postgres::Client {
+    ferrohealth_perf::database::connect(&SecretUrl::new(url))
+        .await
+        .unwrap()
 }
 
 /// A plan of short phases over `requests`, TOML `[[requests]]` tables.

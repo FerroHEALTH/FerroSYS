@@ -1,20 +1,18 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! How the tool reaches a database: in the clear to a loopback host or a
-//! Unix socket, and over verified TLS to a host on the network.
+//! How the tool reaches a database: over verified TLS, whatever the host.
 //!
-//! `ferrohealth_config::libpq::judge_transport` judges the URL under the
-//! production profile with no escape hatch, so a host on the network is
-//! reached only with `sslmode=verify-full`. That mode is spoken over rustls
-//! with the family provider and TLS 1.3 alone, the chain verified against
-//! the roots of `sslrootcert` and the certificate against the host. A local
-//! URL goes to `tokio-postgres` as written.
+//! `ferrohealth_config::libpq::judge_transport_strict` passes a URL only
+//! with `sslmode=verify-full`, a loopback host and a Unix socket included.
+//! That mode is spoken over rustls with the family provider and TLS 1.3
+//! alone, the chain verified against the roots of `sslrootcert` and the
+//! certificate against the host.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use ferrohealth_config::libpq::{Profile, Transport, TransportError, judge_transport};
+use ferrohealth_config::libpq::{TransportError, judge_transport_strict};
 use ferrohealth_config::tls::TlsVersion;
 use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_server::tls::{protocol_versions, provider};
@@ -39,18 +37,13 @@ const SCHEMES: [&str; 2] = ["postgresql://", "postgres://"];
 // NOTE: PostgreSQL 18 documentation, section 54.2.10; "postgresql" is the protocol's ALPN id, which direct SSL must send.
 const ALPN: &[u8] = b"postgresql";
 
-/// How one database is reached.
-pub(super) enum Reach {
-    /// A loopback host or a Unix socket, connected to as the URL is written.
-    Local,
-    /// A host reached over verified TLS, with the URL's libpq TLS parameters
-    /// taken out of the client configuration.
-    Verified {
-        /// The client configuration, TLS required.
-        config: Box<tokio_postgres::Config>,
-        /// The TLS connector.
-        tls: MakeRustlsConnect,
-    },
+/// How one database is reached: over TLS, with the URL's libpq TLS
+/// parameters taken out of the client configuration.
+pub(super) struct Reach {
+    /// The client configuration, TLS required.
+    pub(super) config: Box<tokio_postgres::Config>,
+    /// The TLS connector.
+    pub(super) tls: MakeRustlsConnect,
 }
 
 /// Judges `url` and builds the way to reach it.
@@ -62,27 +55,7 @@ pub(super) enum Reach {
 /// string, [`DatabaseError::Connect`] when `tokio-postgres` does not read
 /// the URL, and the errors of [`client_config`].
 pub(super) fn reach(url: &SecretUrl) -> Result<Reach, DatabaseError> {
-    let verdict =
-        judge_transport(KEY, url, Profile::Production, false).map_err(DatabaseError::Transport)?;
-    match verdict {
-        Transport::Local => Ok(Reach::Local),
-        Transport::Verified => verified(url),
-        // NOTE: no specification governs this: our own design; the production
-        // profile with no escape hatch gives neither, and either is refused.
-        Transport::Accepted { mode, .. } => Err(unverified(mode)),
-        Transport::Unjudged => Err(unverified(None)),
-    }
-}
-
-fn unverified(mode: Option<ferrohealth_config::libpq::SslMode>) -> DatabaseError {
-    DatabaseError::Transport(TransportError::Unverified {
-        key: KEY.to_owned(),
-        mode,
-    })
-}
-
-/// The client configuration and the TLS connector of a `verify-full` URL.
-fn verified(url: &SecretUrl) -> Result<Reach, DatabaseError> {
+    judge_transport_strict(KEY, url).map_err(DatabaseError::Transport)?;
     let parts = Split::of(url.expose())?;
     let mut config: tokio_postgres::Config =
         parts
@@ -94,7 +67,7 @@ fn verified(url: &SecretUrl) -> Result<Reach, DatabaseError> {
             })?;
     config.ssl_mode(SslMode::Require);
     let tls = client_config(&parts.roots)?;
-    Ok(Reach::Verified {
+    Ok(Reach {
         config: Box::new(config),
         tls: MakeRustlsConnect::new(tls),
     })

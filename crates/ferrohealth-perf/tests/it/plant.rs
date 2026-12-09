@@ -39,10 +39,7 @@ fn planted_process() {
                 .build()
                 .unwrap();
             runtime.block_on(async move {
-                let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-                    .await
-                    .unwrap();
-                drop(tokio::spawn(connection));
+                let client = support::connect(&url).await;
                 client
                     .batch_execute("CREATE TABLE IF NOT EXISTS outbox (id bigint PRIMARY KEY)")
                     .await
@@ -67,10 +64,7 @@ fn planted_process() {
                 .build()
                 .unwrap();
             runtime.block_on(async move {
-                let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-                    .await
-                    .unwrap();
-                drop(tokio::spawn(connection));
+                let client = support::connect(&url).await;
                 // A loop of transactions that touch no relation, which
                 // pg_stat_database leaves uncounted while the backend lives (#252).
                 loop {
