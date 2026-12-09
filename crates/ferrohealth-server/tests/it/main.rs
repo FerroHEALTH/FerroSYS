@@ -10,4 +10,6 @@
 #[cfg(feature = "revocation")]
 mod revocation;
 mod stack;
+#[cfg(feature = "test-peer")]
+mod test_peer;
 mod tls;

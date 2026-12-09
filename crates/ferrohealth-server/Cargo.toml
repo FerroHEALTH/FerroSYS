@@ -4,7 +4,7 @@
 name = "ferrohealth-server"
 description = "The HTTP server plumbing of the FerroHEALTH products: the request id, the panic catch, the limits, the health routes, the bounded drain, the healthcheck and the CLI skeleton"
 # Its own version line, released by the tag ferrohealth-server-v<version>.
-version = "0.16.3"
+version = "0.16.4"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -55,6 +55,9 @@ revocation = ["dep:reqwest", "dep:rustls-platform-verifier", "dep:aws-lc-rs", "d
 # `schemars::JsonSchema` on the `[server]` section and every type it reaches,
 # for a product that generates its configuration reference from its types.
 schema = ["dep:schemars", "ferrohealth-config/schema"]
+# `test_peer`, the TLS 1.3 key exchange test peer and probe a product's tests
+# run its listener and its clients against; enabled in [dev-dependencies] only.
+test-peer = ["dep:rcgen"]
 
 [dependencies]
 aws-lc-rs = { workspace = true, optional = true }
@@ -73,6 +76,7 @@ ipnet.workspace = true
 opentelemetry.workspace = true
 jiff = { workspace = true, optional = true }
 pin-project-lite.workspace = true
+rcgen = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 rustls.workspace = true
 rustls-platform-verifier = { workspace = true, optional = true }
