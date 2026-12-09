@@ -127,6 +127,13 @@ jobs:
         run: |
           bash scripts/checks/family-scripts.sh --self-test
           bash scripts/checks/family-scripts.sh --check
+      # Every README badge shows a logo and a label (owner 2026-12-09). No
+      # specification governs the badges: our own design.
+      - name: Every README badge carries a logo and a label
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/checks/readme-badges.sh --self-test
+          bash scripts/checks/readme-badges.sh
       - name: Comment style
         if: ${{ !cancelled() }}
         run: bash scripts/checks/comment-style.sh --all
