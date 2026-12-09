@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+name: Start the test PostgreSQL over verified TLS
+description: >-
+  Start the PostgreSQL the ferrohealth-perf cases read, speaking TLS 1.3
+  alone with a localhost certificate of a development CA made for this job,
+  its pg_hba.conf admitting only hostssl connections, and export
+  FERROHEALTH_PERF_TEST_DATABASE_URL with sslmode=verify-full and the CA in
+  sslrootcert. The image is pinned by digest in docs/VERSIONS.md.
+runs:
+  using: composite
+  steps:
+    - name: Start PostgreSQL with TLS 1.3 and a development CA
+      shell: bash
+      env:
+        IMAGE: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
+      run: bash "$GITHUB_ACTION_PATH/start.sh"

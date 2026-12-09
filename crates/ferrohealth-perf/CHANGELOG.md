@@ -10,6 +10,25 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-09
+
+### Changed
+
+- Breaking: every database is reached only with `sslmode=verify-full`, a
+  loopback host, `localhost` and a Unix socket included (#627). The tool
+  judges its database URL with `ferrohealth-config`'s
+  `libpq::judge_transport_strict` and has no plaintext path left; a URL
+  that reached a local PostgreSQL in the clear is refused with
+  `DatabaseError::Transport` naming the key and the mode. A CI job gives
+  its PostgreSQL a certificate for `localhost` from a CA made for the job
+  and names that CA in `sslrootcert`. It requires `ferrohealth-config`
+  0.5.3.
+
+### Added
+
+- `database::connect(url)` opens a `tokio_postgres::Client` to a database
+  over the same verified TLS as `database::Transactions`.
+
 ## [0.29.0] - 2026-12-07
 
 ### Changed

@@ -41,7 +41,7 @@ fn a_network_host_short_of_verify_full_is_refused() {
         assert!(
             matches!(
                 &refused,
-                Err(DatabaseError::Transport(TransportError::Unverified { mode: m, .. })) if *m == mode
+                Err(DatabaseError::Transport(TransportError::NotVerifyFull { mode: m, .. })) if *m == mode
             ),
             "{url}"
         );
@@ -49,19 +49,52 @@ fn a_network_host_short_of_verify_full_is_refused() {
 }
 
 #[test]
-fn loopback_hosts_and_sockets_are_reached_as_written() {
-    for url in [
-        "postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable",
-        "postgres://postgres@localhost/postgres",
-        "postgres://postgres@[::1]:5432/postgres",
-        "postgresql://postgres@%2Frun%2Fpostgresql/postgres",
-        "host=/run/postgresql dbname=postgres",
+fn loopback_hosts_and_sockets_short_of_verify_full_are_refused() {
+    for (url, mode) in [
+        (
+            "postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable",
+            Some(SslMode::Disable),
+        ),
+        ("postgres://postgres@localhost/postgres", None),
+        (
+            "postgres://postgres@[::1]:5432/postgres?sslmode=prefer",
+            Some(SslMode::Prefer),
+        ),
+        (
+            "postgres://postgres@localhost/postgres?sslmode=require",
+            Some(SslMode::Require),
+        ),
+        ("postgresql://postgres@%2Frun%2Fpostgresql/postgres", None),
+        (
+            "host=/run/postgresql dbname=postgres sslmode=verify-ca",
+            Some(SslMode::VerifyCa),
+        ),
     ] {
+        let refused = reach(&SecretUrl::new(url));
         assert!(
-            matches!(reach(&SecretUrl::new(url)), Ok(Reach::Local)),
+            matches!(
+                &refused,
+                Err(DatabaseError::Transport(TransportError::NotVerifyFull { mode: m, .. })) if *m == mode
+            ),
             "{url}"
         );
     }
+}
+
+#[test]
+fn a_loopback_host_with_verify_full_is_reached_over_required_tls() {
+    let files = Files::new();
+    let url = SecretUrl::new(format!(
+        "postgres://postgres@localhost:5432/postgres?sslmode=verify-full&sslrootcert={}",
+        files.path("ca.pem").display()
+    ));
+    let Ok(Reach { config, .. }) = reach(&url) else {
+        panic!("a verify-full URL to a loopback host is reached over TLS");
+    };
+    assert_eq!(
+        tokio_postgres::config::SslMode::Require,
+        config.get_ssl_mode()
+    );
 }
 
 #[test]
@@ -112,7 +145,7 @@ fn a_verify_full_url_is_reached_over_required_tls() {
         "postgres://app@db.example.org/records?sslmode=verify-full&sslrootcert={}",
         files.path("ca.pem").display()
     ));
-    let Ok(Reach::Verified { config, .. }) = reach(&url) else {
+    let Ok(Reach { config, .. }) = reach(&url) else {
         panic!("a verify-full URL is reached over TLS");
     };
     assert_eq!(

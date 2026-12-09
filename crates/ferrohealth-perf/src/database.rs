@@ -27,12 +27,11 @@
 //! `pg_stat_database` until the run ends. Reading another role's
 //! backends takes that role, a superuser or `pg_read_all_stats`.
 //!
-//! A loopback host or a Unix socket is reached as its URL is written, and a
-//! host on the network only with `sslmode=verify-full`, over TLS 1.3 with
-//! the chain verified against the roots of `sslrootcert` (libpq's default
-//! `~/.postgresql/root.crt` when the URL names none, the platform's for
-//! `system`) and the certificate against the host. `verify-full` is read
-//! from a `postgres://` URL.
+//! Every database, a loopback host included, is reached only with
+//! `sslmode=verify-full`, over TLS 1.3 with the chain verified against the
+//! roots of `sslrootcert` (libpq's default `~/.postgresql/root.crt` when
+//! the URL names none, the platform's for `system`) and the certificate
+//! against the host. `verify-full` is read from a `postgres://` URL.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -41,7 +40,7 @@ use std::time::Duration;
 use ferrohealth_secret::secret_url::SecretUrl;
 use thiserror::Error;
 use tokio::time::{Instant, sleep};
-use tokio_postgres::{Client, NoTls, Statement};
+use tokio_postgres::{Client, Statement};
 
 use transport::Reach;
 
@@ -82,8 +81,8 @@ pub enum DatabaseError {
     /// The count read is negative, which `pg_stat_database` never holds.
     #[error("pg_stat_database counts {0} transactions")]
     Negative(i64),
-    /// The URL reaches a host on the network short of `sslmode=verify-full`,
-    /// or is not a connection string libpq reads.
+    /// The URL names an `sslmode` short of `verify-full`, or is not a
+    /// connection string libpq reads.
     #[error("the database URL does not meet the transport rule")]
     Transport(#[source] ferrohealth_config::libpq::TransportError),
     /// `sslmode=verify-full` in a keyword/value connection string, which the
@@ -149,8 +148,8 @@ impl Transactions {
     ///
     /// # Errors
     ///
-    /// [`DatabaseError::Transport`] when the URL reaches a host on the
-    /// network short of `sslmode=verify-full`, [`DatabaseError::KeywordForm`],
+    /// [`DatabaseError::Transport`] when the URL names an `sslmode` short of
+    /// `verify-full`, [`DatabaseError::KeywordForm`],
     /// [`DatabaseError::Home`], [`DatabaseError::Pem`],
     /// [`DatabaseError::Anchor`], [`DatabaseError::NoCertificate`],
     /// [`DatabaseError::Verifier`] or [`DatabaseError::Tls`] when its TLS
@@ -158,7 +157,7 @@ impl Transactions {
     /// and [`DatabaseError::Query`] when the database cannot be named or the
     /// watcher's statement cannot be prepared.
     pub async fn connect(url: &SecretUrl) -> Result<Self, DatabaseError> {
-        let client = open(url).await?;
+        let client = connect(url).await?;
         let row = client
             .query_one(
                 "SELECT current_database(), oid, pg_backend_pid() FROM pg_database \
@@ -170,7 +169,7 @@ impl Transactions {
         let name: String = row.try_get(0).map_err(DatabaseError::Query)?;
         let oid: u32 = row.try_get(1).map_err(DatabaseError::Query)?;
         let reader: i32 = row.try_get(2).map_err(DatabaseError::Query)?;
-        let watcher = open(url).await?;
+        let watcher = connect(url).await?;
         let sample = watcher
             .prepare(SAMPLE)
             .await
@@ -270,29 +269,31 @@ impl Transactions {
     }
 }
 
-/// Opens a connection to `url` as [`transport::reach`] judges it, its
+/// Opens a connection to the database at `url` over verified TLS, its
 /// driver on a task of its own.
-async fn open(url: &SecretUrl) -> Result<Client, DatabaseError> {
-    let refused = |source| DatabaseError::Connect {
-        url: url.redacted(),
-        source,
-    };
+///
+/// # Errors
+///
+/// [`DatabaseError::Transport`] when the URL names an `sslmode` short of
+/// `verify-full`, [`DatabaseError::KeywordForm`], [`DatabaseError::Home`],
+/// [`DatabaseError::Pem`], [`DatabaseError::Anchor`],
+/// [`DatabaseError::NoCertificate`], [`DatabaseError::Verifier`] or
+/// [`DatabaseError::Tls`] when its TLS cannot be set up, and
+/// [`DatabaseError::Connect`] when the connection fails.
+pub async fn connect(url: &SecretUrl) -> Result<Client, DatabaseError> {
+    let Reach { config, tls } = transport::reach(url)?;
     // The connection future ends when the client is dropped; its error then
     // surfaces through the next query of the client.
-    match transport::reach(url)? {
-        Reach::Local => {
-            let (client, connection) = tokio_postgres::connect(url.expose(), NoTls)
-                .await
-                .map_err(refused)?;
-            drop(tokio::spawn(connection));
-            Ok(client)
-        }
-        Reach::Verified { config, tls } => {
-            let (client, connection) = config.connect(tls).await.map_err(refused)?;
-            drop(tokio::spawn(connection));
-            Ok(client)
-        }
-    }
+    let (client, connection) =
+        config
+            .connect(tls)
+            .await
+            .map_err(|source| DatabaseError::Connect {
+                url: url.redacted(),
+                source,
+            })?;
+    drop(tokio::spawn(connection));
+    Ok(client)
 }
 
 /// One client backend as a sample shows it, its times in microseconds

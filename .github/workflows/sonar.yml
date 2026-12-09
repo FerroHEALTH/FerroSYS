@@ -31,27 +31,14 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-    # The PostgreSQL of the ferrohealth-perf cases, as in ci.yml's nextest job.
-    services:
-      postgres:
-        image: postgres:19.0@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      FERROHEALTH_PERF_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history: Sonar assigns issues and new-code status by blame.
           fetch-depth: 0
           persist-credentials: false
+      # The PostgreSQL of the ferrohealth-perf cases, as in ci.yml's nextest job.
+      - uses: ./.github/actions/postgres-tls
 
       # The lcov file sonar.rust.lcov.reportPaths names, from the workspace
       # tests ci.yml's nextest job runs, with every feature on.

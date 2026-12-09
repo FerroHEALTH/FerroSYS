@@ -96,10 +96,10 @@ ferrohealth-perf compare --report target/perf/latest.json
 | `--update` | off | write the entry of the runner's host shape from a run that passes |
 | `--runs` | `5` | the load phases `--update` measures, at least 2 |
 
-A database URL holds the family transport rule
-(`ferrohealth_config::libpq::judge_transport`): a loopback host,
-`localhost` or a Unix socket is reached as its URL is written, and a host
-on the network only with `sslmode=verify-full`. That mode is spoken over
+A database URL holds the strict family transport rule
+(`ferrohealth_config::libpq::judge_transport_strict`): every host, a
+loopback host, `localhost` and a Unix socket included, is reached only
+with `sslmode=verify-full`. That mode is spoken over
 TLS 1.3 alone, the server's chain verified against the CA certificates of
 `sslrootcert` (a PEM file; `system` takes the platform's roots, and a URL
 that names none reads libpq's `~/.postgresql/root.crt`) and its
@@ -678,16 +678,14 @@ that is set.
 ```yaml
 perf:
   runs-on: ubuntu-24.04
-  services:
-    postgres:
-      image: postgres:19.0@sha256:<digest>
-      env:
-        POSTGRES_HOST_AUTH_METHOD: trust
-      ports: ["5432:5432"]
   env:
-    FERROHEALTH_PERF_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+    FERROHEALTH_PERF_DATABASE_URL: postgres://postgres@localhost:5432/postgres?sslmode=verify-full&sslrootcert=${{ runner.temp }}/postgres-tls/ca.crt
   steps:
     - uses: actions/checkout@<sha>
+    # PostgreSQL over TLS 1.3 with a localhost certificate of a CA made for
+    # the job, written to $RUNNER_TEMP/postgres-tls/ca.crt.
+    - name: Start PostgreSQL over verified TLS
+      run: <start script, as .github/actions/postgres-tls/start.sh in FerroSYS>
     - run: cargo install ferrohealth-perf --version =0.29.0 --locked
     - run: cargo build --release --locked
     - name: Start the server
