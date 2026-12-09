@@ -1013,7 +1013,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.3...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.4...HEAD
+[0.16.4]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.3...ferrohealth-server-v0.16.4
 [0.16.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.2...ferrohealth-server-v0.16.3
 [0.16.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.1...ferrohealth-server-v0.16.2
 [0.16.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.0...ferrohealth-server-v0.16.1
