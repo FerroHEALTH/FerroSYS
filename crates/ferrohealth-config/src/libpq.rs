@@ -14,7 +14,8 @@
 //!
 //! [`judge_transport`] refuses, under the production profile, a connection
 //! to a host on the network that does not verify the server's certificate
-//! and host name.
+//! and host name. [`judge_transport_strict`] refuses that connection to any
+//! host, under every profile.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -219,6 +220,19 @@ pub enum TransportError {
         /// What makes it unreadable.
         reason: &'static str,
     },
+    /// The URL reaches some host, loopback addresses and Unix sockets
+    /// included, with an `sslmode` short of `verify-full`, which
+    /// [`judge_transport_strict`] refuses.
+    #[error(
+        "{key} names {}, which does not verify the server's certificate and host name; every connection asks for sslmode=verify-full, a loopback host and a Unix socket included (PostgreSQL 19 documentation, section 32.19, Table 32.1)",
+        Named(*mode)
+    )]
+    NotVerifyFull {
+        /// The key of the URL.
+        key: String,
+        /// The `sslmode` the URL names, `None` when it names none.
+        mode: Option<SslMode>,
+    },
 }
 
 /// The `sslmode` a URL names as a log field: the mode, or `unset`.
@@ -288,11 +302,7 @@ pub fn judge_transport(
     if profile == Profile::Development {
         return Ok(Transport::Unjudged);
     }
-    let conninfo =
-        conninfo::Conninfo::parse(url.expose()).map_err(|reason| TransportError::Unreadable {
-            key: key.to_owned(),
-            reason,
-        })?;
+    let conninfo = read(key, url)?;
     // NOTE: PostgreSQL 19 documentation, section 32.19, Table 32.1; only verify-full protects against a man in the middle whatever the CA policy.
     match conninfo.sslmode() {
         Some(SslMode::VerifyFull) => Ok(Transport::Verified),
@@ -306,6 +316,51 @@ pub fn judge_transport(
             mode,
         }),
     }
+}
+
+/// Judges the transport of the database URL at `key` with no exception:
+/// it passes only with `sslmode=verify-full`, whatever host it reaches.
+///
+/// `url` takes both forms [`judge_transport`] reads, through the same
+/// reader. A loopback address, `localhost` and a Unix socket are held to
+/// `verify-full` like a host on the network, and there is no profile and no
+/// escape hatch, for a product that connects to PostgreSQL only over
+/// verified TLS.
+///
+/// ```
+/// use ferrohealth_config::libpq::judge_transport_strict;
+/// use ferrohealth_secret::secret_url::SecretUrl;
+///
+/// let url = SecretUrl::new("postgres://app@db.example.org/records?sslmode=verify-full");
+/// assert_eq!(Ok(()), judge_transport_strict("db.url", &url));
+///
+/// let url = SecretUrl::new("postgres://app@127.0.0.1/records?sslmode=require");
+/// assert!(judge_transport_strict("db.url", &url).is_err());
+/// ```
+///
+/// # Errors
+///
+/// Returns [`TransportError::Unreadable`] for a URL libpq would not read,
+/// as [`judge_transport`] does, and [`TransportError::NotVerifyFull`] for a
+/// URL with `disable`, `allow`, `prefer`, `require`, `verify-ca` or no
+/// `sslmode`, whatever host it reaches.
+pub fn judge_transport_strict(key: &str, url: &SecretUrl) -> Result<(), TransportError> {
+    // NOTE: PostgreSQL 19 documentation, section 32.19, Table 32.1; only verify-full protects against a man in the middle whatever the CA policy.
+    match read(key, url)?.sslmode() {
+        Some(SslMode::VerifyFull) => Ok(()),
+        mode => Err(TransportError::NotVerifyFull {
+            key: key.to_owned(),
+            mode,
+        }),
+    }
+}
+
+/// The connection string at `key`, read as libpq reads it.
+fn read(key: &str, url: &SecretUrl) -> Result<conninfo::Conninfo, TransportError> {
+    conninfo::Conninfo::parse(url.expose()).map_err(|reason| TransportError::Unreadable {
+        key: key.to_owned(),
+        reason,
+    })
 }
 
 #[cfg(test)]

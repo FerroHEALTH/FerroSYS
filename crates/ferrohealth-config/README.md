@@ -35,6 +35,10 @@ console reads its configuration the same way, so an operator learns it once.
   a Unix socket pass under any mode. It reads the URL form and the
   keyword/value form, never quotes the URL, and the operator's escape hatch
   accepts a weaker mode with one warning line naming the key and the mode.
+- `libpq::judge_transport_strict` is the same rule with no exception, for a
+  product that connects to PostgreSQL only over verified TLS: every host,
+  a loopback host and a Unix socket included, passes only with
+  `sslmode=verify-full`, under no profile and with no escape hatch.
 - The load is strict. With `#[serde(deny_unknown_fields)]` on every struct,
   an unknown key and a value of the wrong type are refused with the dotted
   key, the variable that set it and, for an unknown key, the closest known
