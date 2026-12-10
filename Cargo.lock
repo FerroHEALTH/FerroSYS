@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-perf"
-version = "0.30.0"
+version = "0.30.1"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.16.4"
+version = "0.16.5"
 dependencies = [
  "allocation-counter",
  "aws-lc-rs",
@@ -1544,7 +1544,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-telemetry"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "axum",
  "ferrohealth-config 0.5.3",
@@ -1578,7 +1578,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-usage-report"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "axum",
  "ferrohealth-config 0.5.3",
@@ -3709,9 +3709,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
@@ -4287,7 +4287,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

@@ -10,6 +10,13 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-10
+
+### Changed
+
+- rustls is required at 0.23.48 or newer, without the `prefer-post-quantum`
+  feature, which has no effect from that release on (#635).
+
 ## [0.6.3] - 2026-12-07
 
 ### Changed
@@ -319,7 +326,8 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
   path, a header value, an unlisted query value or the client's request id;
   a `Recorder` sees every finished request (#15).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.3...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.4...HEAD
+[0.6.4]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.3...ferrohealth-telemetry-v0.6.4
 [0.6.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.2...ferrohealth-telemetry-v0.6.3
 [0.6.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.1...ferrohealth-telemetry-v0.6.2
 [0.6.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.0...ferrohealth-telemetry-v0.6.1
