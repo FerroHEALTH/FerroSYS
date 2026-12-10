@@ -188,7 +188,10 @@ mod tests {
     async fn call(id: Option<&str>) -> (String, String) {
         let mut request = http::Request::builder().uri("/");
         if let Some(id) = id {
-            request = request.header(HEADER, id);
+            // NOTE: RFC 9110 §5.5 lets a field value carry obs-text, which http 1.6
+            // accepts only from bytes, so a non-ASCII id is sent as its UTF-8 bytes.
+            let value = http::HeaderValue::from_bytes(id.as_bytes()).expect("a field value");
+            request = request.header(HEADER, value);
         }
         let response = app()
             .oneshot(request.body(Body::empty()).expect("the request builds"))
