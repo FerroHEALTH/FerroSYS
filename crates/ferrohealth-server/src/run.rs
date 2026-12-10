@@ -113,6 +113,11 @@ impl Run {
     ///
     /// The job must start no runtime of its own: tokio refuses one inside
     /// another.
+    ///
+    /// Before the job runs, [`crate::tls::provider`] becomes the rustls
+    /// process default unless one is installed, so a client the job builds
+    /// over the defaults, `reqwest` included, offers the family's key
+    /// exchange order.
     pub fn run<C, I, T, D, F>(self, args: I, dispatch: D) -> ExitCode
     where
         C: Parser,
@@ -140,6 +145,14 @@ impl Run {
             Ok(parsed) => parsed,
             Err(error) => return usage(&error),
         };
+        // NOTE: RFC 10024; rustls 0.23.48 orders its default groups P-384 before
+        // X25519, and a rustls server follows the client's order.
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            // An `Err` means another caller installed one first, which serves.
+            drop(rustls::crypto::CryptoProvider::install_default(
+                std::sync::Arc::unwrap_or_clone(crate::tls::provider()),
+            ));
+        }
         let runtime = match self.runtime() {
             Ok(runtime) => runtime,
             Err(error) => {

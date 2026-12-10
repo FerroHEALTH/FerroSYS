@@ -53,11 +53,11 @@ product (RFC 9881).
 The listener and every client this crate configures (the healthcheck,
 `TlsClient::client_config`, `TlsClient::platform_config` and the revocation
 link) offer X25519MLKEM768 first in the TLS 1.3 key exchange, then X25519,
-P-256 and P-384 for a peer that lacks the hybrid group. The crates enable
-rustls's `prefer-post-quantum` feature, so every other rustls user in a
-product that links `ferrohealth-server`, the reqwest client
-`TlsClient::apply` configures and the database drivers included, takes the
-same order from the default provider.
+P-256 and P-384 for a peer that lacks the hybrid group. `run::Run`
+installs the same provider as the rustls process default before a
+product's job runs, so every other rustls user in a product that starts
+through it, the reqwest client `TlsClient::apply` configures and the
+database drivers included, takes the same order.
 
 The key exchange protects what a session carries against an attacker who
 records it now and decrypts it later, the risk the roadmap gives first
@@ -114,7 +114,7 @@ two and offers none FerroSYS could choose:
 |---|---|---|---|---|
 | TLS 1.3 key exchange of the listener | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `crates/ferrohealth-server/src/tls.rs` |
 | TLS 1.3 key exchange of the healthcheck, TlsClient and revocation clients | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `crates/ferrohealth-server/src/tls.rs, crates/ferrohealth-server/src/tls_client.rs, crates/ferrohealth-server/src/revocation.rs` |
-| TLS 1.3 key exchange of reqwest clients and other default-provider rustls users | X25519MLKEM768 first (rustls prefer-post-quantum) | yes | RFC 10024 | `Cargo.toml (rustls features), crates/ferrohealth-server/src/tls_client.rs (TlsClient::apply)` |
+| TLS 1.3 key exchange of reqwest clients and other default-provider rustls users | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it (tls::provider, installed as the process default by run::Run) | yes | RFC 10024 | `crates/ferrohealth-server/src/run.rs, crates/ferrohealth-server/src/tls_client.rs (TlsClient::apply)` |
 | TLS 1.3 key exchange of the OTLP export | X25519MLKEM768 first, through the TlsClient configuration | yes | RFC 10024 | `crates/ferrohealth-telemetry/src/telemetry/otlp.rs` |
 | TLS 1.3 key exchange of the performance gate's database client | X25519MLKEM768 first; X25519, P-256, P-384 for a peer without it | yes | RFC 10024 | `crates/ferrohealth-perf/src/database/transport.rs` |
 | TLS 1.2 key exchange where min_version lowers the minimum | ECDHE over X25519, P-256 or P-384 | no | no standard yet | `crates/ferrohealth-server/src/tls.rs (protocol_versions; RFC 9851 §2: TLS 1.2 gets no post-quantum key exchange)` |

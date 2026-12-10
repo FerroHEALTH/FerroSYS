@@ -9,6 +9,8 @@
 
 #[cfg(feature = "revocation")]
 mod revocation;
+#[cfg(all(feature = "revocation", feature = "test-peer"))]
+mod run;
 mod stack;
 #[cfg(feature = "test-peer")]
 mod test_peer;

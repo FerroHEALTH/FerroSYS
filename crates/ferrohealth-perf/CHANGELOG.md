@@ -10,6 +10,13 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-10
+
+### Changed
+
+- rustls is required at 0.23.48 or newer, without the `prefer-post-quantum`
+  feature, which has no effect from that release on (#635).
+
 ## [0.30.0] - 2026-12-09
 
 ### Changed
@@ -648,7 +655,8 @@ section and was never published; 0.24.1 is the first release of this change.
   `$GITHUB_STEP_SUMMARY`, and the host fingerprint with a warning when it
   differs from the baseline's (#249).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.1...HEAD
+[0.30.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.0...ferrohealth-perf-v0.30.1
 [0.30.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.29.0...ferrohealth-perf-v0.30.0
 [0.29.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.28.0...ferrohealth-perf-v0.29.0
 [0.28.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.27.0...ferrohealth-perf-v0.28.0

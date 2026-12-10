@@ -10,6 +10,18 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.16.5] - 2026-12-10
+
+### Fixed
+
+- `run::Run` installs `tls::provider()` as the rustls process default
+  before the job runs, unless one is installed. rustls 0.23.48 orders its
+  default groups P-384 before X25519 and drops the `prefer-post-quantum`
+  feature, so a client a product built over the defaults, `reqwest`
+  included, agreed on P-384 with a peer that lacks X25519MLKEM768; it now
+  falls back to X25519, as `docs/post-quantum.md` states (#635). rustls is
+  required at 0.23.48 or newer, without that feature.
+
 ## [0.16.4] - 2026-12-09
 
 ### Added
@@ -1013,7 +1025,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.4...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.5...HEAD
+[0.16.5]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.4...ferrohealth-server-v0.16.5
 [0.16.4]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.3...ferrohealth-server-v0.16.4
 [0.16.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.2...ferrohealth-server-v0.16.3
 [0.16.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.1...ferrohealth-server-v0.16.2
