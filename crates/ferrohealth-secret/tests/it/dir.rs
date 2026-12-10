@@ -8,8 +8,8 @@ use std::error::Error as _;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -213,23 +213,29 @@ fn a_read_during_kubernetes_swaps_sees_one_update_whole() {
     let root = tempfile::tempdir().expect("a directory");
     publish_update(root.path(), 0);
     let dir = SecretDir::open(root.path()).expect("the directory opens");
-    let done = Arc::new(AtomicBool::new(false));
+    // One swap per round, run while the round's refresh reads: a writer
+    // swapping back to back can move `..data` under every attempt, which
+    // `SecretDirError::Unstable` answers, and leave no update read.
+    let (swap, swaps) = mpsc::channel::<()>();
+    let (swapped, finished) = mpsc::channel::<()>();
     let writer = {
         let root = root.path().to_path_buf();
-        let done = Arc::clone(&done);
         thread::spawn(move || {
             let mut generation = 1;
-            while !done.load(Ordering::Relaxed) {
+            for () in swaps {
                 publish_update(&root, generation);
                 generation += 1;
+                swapped.send(()).expect("the reader waits for the swap");
             }
             generation
         })
     };
     let mut seen = std::collections::BTreeSet::new();
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline {
-        match dir.refresh() {
+    for _ in 0..200 {
+        swap.send(()).expect("the writer takes the swap");
+        let refreshed = dir.refresh();
+        finished.recv().expect("the writer swaps");
+        match refreshed {
             Ok(()) | Err(SecretDirError::Unstable { .. }) => {}
             Err(error) => panic!("a refresh fails: {error:?}"),
         }
@@ -248,7 +254,7 @@ fn a_read_during_kubernetes_swaps_sees_one_update_whole() {
         assert_eq!(1, values.len(), "a torn read: {values:?}");
         seen.extend(values);
     }
-    done.store(true, Ordering::Relaxed);
+    drop(swap);
     let published = writer.join().expect("the writer ends");
     assert!(published > 2, "the writer swapped {published} times");
     assert!(
