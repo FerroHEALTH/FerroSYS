@@ -10,6 +10,14 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-10
+
+### Changed
+
+- Breaking: `ferrohealth-smart` is required at 0.41 (#638), another
+  compatibility line than 0.39, so a product that names its types beside
+  this crate moves to `ferrohealth-smart` 0.41 with it.
+
 ## [0.30.1] - 2026-12-10
 
 ### Changed
@@ -655,7 +663,8 @@ section and was never published; 0.24.1 is the first release of this change.
   `$GITHUB_STEP_SUMMARY`, and the host fingerprint with a warning when it
   differs from the baseline's (#249).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.31.0...HEAD
+[0.31.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.1...ferrohealth-perf-v0.31.0
 [0.30.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.0...ferrohealth-perf-v0.30.1
 [0.30.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.29.0...ferrohealth-perf-v0.30.0
 [0.29.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.28.0...ferrohealth-perf-v0.29.0
