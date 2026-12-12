@@ -344,7 +344,8 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
   path, a header value, an unlisted query value or the client's request id;
   a `Recorder` sees every finished request (#15).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.4...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.5...HEAD
+[0.6.5]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.4...ferrohealth-telemetry-v0.6.5
 [0.6.4]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.3...ferrohealth-telemetry-v0.6.4
 [0.6.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.2...ferrohealth-telemetry-v0.6.3
 [0.6.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.1...ferrohealth-telemetry-v0.6.2
