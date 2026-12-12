@@ -4,7 +4,7 @@
 name = "ferrohealth-telemetry"
 description = "The telemetry of the FerroHEALTH products: the console, the request log that never carries a body, the panic hook, and one OpenTelemetry provider for traces and metrics"
 # Its own version line, released by the tag ferrohealth-telemetry-v<version>.
-version = "0.6.4"
+version = "0.6.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -86,12 +86,18 @@ hyper-util = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 
 [dev-dependencies]
+criterion.workspace = true
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 rcgen.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util"] }
 tower.workspace = true
+
+[[bench]]
+name = "request_span"
+harness = false
+required-features = ["axum"]
 
 [lints]
 workspace = true

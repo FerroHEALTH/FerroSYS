@@ -33,7 +33,7 @@ use tracing_subscriber::{Layer, reload};
 
 use crate::console::{self, BoxedLayer};
 use crate::queue::{Close, Queue, QueueWriter};
-use crate::section::{Filter, FilterError, Format, SampleRatio, TelemetrySection};
+use crate::section::{Filter, FilterError, Format, Rendering, SampleRatio, TelemetrySection};
 
 /// The service the telemetry describes: the OpenTelemetry resource of every
 /// span and metric, and the crates whose spans are exported.
@@ -395,7 +395,9 @@ impl Telemetry {
     /// writing through `writer`, and writes what `section`'s filter or
     /// `console`'s forced directives let through. The filter decides what
     /// the console writes and nothing else, so a quieter log never thins a
-    /// trace.
+    /// trace. The `json` console reads no span, so with no span export a
+    /// span, the request span included, is never opened: a request and
+    /// every future polled under it enter no span.
     ///
     /// # Errors
     ///
@@ -420,11 +422,12 @@ impl Telemetry {
             Some(forced) => forced.env_filter()?,
             None => EnvFilter::new(LevelFilter::OFF.to_string()),
         };
-        let mut layers = vec![
-            console::layer(rendering, ansi, writer)
-                .with_filter(configured.or(forced))
-                .boxed(),
-        ];
+        let shown = configured.or(forced);
+        let console = console::layer(rendering, ansi, writer);
+        let mut layers = vec![match rendering {
+            Rendering::Json => console.with_filter(console::EventsOnly.and(shown)).boxed(),
+            Rendering::Pretty => console.with_filter(shown).boxed(),
+        }];
         if let Some(tracer) = self.tracer() {
             let service = self.service.clone();
             let callsites = self.service.clone();
