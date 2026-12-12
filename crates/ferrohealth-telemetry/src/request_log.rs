@@ -1,19 +1,23 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! One log line and one span per request.
+//! One log line per request, and one span when a layer reads it.
 //!
 //! The line names the method, the matched route template, the status, the
 //! latency, the server's request id and whether the client named one of its
 //! own. A body, the raw path, a header value, a query value outside the
 //! configured allow-list or of the wrong [`ValueShape`] and the client's
-//! request id never reach it: a path
-//! segment, a query value or the client's free-text id can name a patient.
+//! request id never reach it: a path segment, a query value or the client's
+//! free-text id can name a patient.
+//!
 //! The span carries the method, the route template and the status under
 //! the OpenTelemetry semantic conventions v1.44.0
 //! (`docs/http/http-spans.md`, HTTP server span), and is the root of a
 //! trace of the server's own. It is a server span named `{method} {route}`,
-//! and its status is `Error` for a 5xx. A method outside the known set is
+//! and its status is `Error` for a 5xx. It is opened only when the span
+//! export or the `pretty` console reads it: under the `json` console with no
+//! export a request runs in no span, so a future polled under it, such as a
+//! database row stream, enters none. A method outside the known set is
 //! `_OTHER` in the line, the span and the histogram ([`method_label`]), and
 //! the client's token is kept out of all three: `http.request.method_original`
 //! would carry text the client wrote.

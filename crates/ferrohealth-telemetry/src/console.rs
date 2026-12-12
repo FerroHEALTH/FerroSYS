@@ -9,11 +9,13 @@ use std::fmt;
 use std::io::{self, Write};
 
 use tracing::span::Record;
+use tracing::subscriber::Interest;
 use tracing::{Metadata, Subscriber};
 use tracing_subscriber::Layer;
 use tracing_subscriber::field::RecordFields;
 use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::fmt::{FormatFields, FormattedFields, MakeWriter};
+use tracing_subscriber::layer::{Context, Filter};
 use tracing_subscriber::registry::LookupSpan;
 
 use crate::section::Rendering;
@@ -50,6 +52,26 @@ where
                 .with_ansi(ansi)
                 .with_writer(LineSafe::new(writer)),
         ),
+    }
+}
+
+/// The console filter of the `json` rendering, which lets every event and no
+/// span through: that rendering writes neither the current span nor the
+/// span list, so a span no other layer reads stays closed.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EventsOnly;
+
+impl<S> Filter<S> for EventsOnly {
+    fn enabled(&self, metadata: &Metadata<'_>, _: &Context<'_, S>) -> bool {
+        !metadata.is_span()
+    }
+
+    fn callsite_enabled(&self, metadata: &'static Metadata<'static>) -> Interest {
+        if metadata.is_span() {
+            Interest::never()
+        } else {
+            Interest::always()
+        }
     }
 }
 

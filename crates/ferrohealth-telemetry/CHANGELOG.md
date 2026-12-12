@@ -10,6 +10,24 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-12
+
+### Changed
+
+- Under the `json` console with no span export, no span is opened: the
+  console's filter lets events through and no span, since that rendering
+  writes neither the current span nor the span list. The request span, and
+  any span no other layer reads, is then `Span::none()`, so a request and every
+  future polled under it, a sqlx row stream under `in_current_span`
+  included, enter and exit no span. The request line keeps its fields, the
+  matched route and the request id among them, and with `[telemetry.otlp]`
+  set the request span and its attributes are unchanged. The `pretty`
+  console, which renders the span list, keeps its spans. A span directive in
+  `filter` (`[name{field=value}]`) no longer matches under the `json`
+  console with no export, since the span it names is not opened. The
+  `request_span` bench measures a request whose handler polls an
+  instrumented future 64 times at 8.5 µs, from 19.8 µs (#645).
+
 ## [0.6.4] - 2026-12-10
 
 ### Changed
