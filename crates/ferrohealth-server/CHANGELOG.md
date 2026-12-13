@@ -10,6 +10,8 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.16.7] - 2026-12-13
+
 ### Fixed
 
 - The `instance` of a product's own problem is added to the body the
@@ -1060,7 +1062,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.6...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.7...HEAD
+[0.16.7]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.6...ferrohealth-server-v0.16.7
 [0.16.6]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.5...ferrohealth-server-v0.16.6
 [0.16.5]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.4...ferrohealth-server-v0.16.5
 [0.16.4]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.3...ferrohealth-server-v0.16.4

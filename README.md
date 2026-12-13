@@ -87,7 +87,7 @@ ferrohealth-secret = "=0.2.2"
 ferrohealth-config = "=0.5.3"
 ferrohealth-telemetry = { version = "=0.6.5", features = ["otlp", "prometheus", "axum"] }
 ferrohealth-health = { version = "=0.1.1", features = ["registry"] }
-ferrohealth-server = { version = "=0.16.6", features = ["otlp"] }
+ferrohealth-server = { version = "=0.16.7", features = ["otlp"] }
 ferrohealth-usage-report = { version = "=0.9.1", features = ["telemetry"] }
 ferrohealth-openpgp-pq = { version = "=0.1.0", default-features = false }
 ```
