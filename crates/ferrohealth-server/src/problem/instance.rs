@@ -3,31 +3,41 @@
 
 //! The server's request id as the `instance` of a product's own problem.
 //!
-//! [`Problem`]'s answer without an `instance` carries the problem in its
-//! extensions, and [`InstanceLayer`], innermost in the stack, writes it again
-//! with the request id as a `urn:uuid:` URI (RFC 9457 §3.1.5, RFC 9562 §4),
-//! so a product's `409` carries the `instance` the stack's own `503`
-//! carries. A problem with an `instance` of its own, and every other
-//! response, pass untouched. No specification governs where the id comes
-//! from: our own design.
+//! [`Problem`](super::Problem)'s answer without an `instance` carries the
+//! [`Pending`] marker, and [`InstanceLayer`], innermost in the stack, adds
+//! the request id as a `urn:uuid:` URI (RFC 9457 §3.1.5, RFC 9562 §4) to the
+//! `application/problem+json` body the response carries when it leaves the
+//! product, so the members a product wrote after `into_response` are kept.
+//! A body with an `instance` of its own, a body of another media type and
+//! one that is not a JSON object pass untouched, as does every response
+//! without the marker. No specification governs where the id comes from:
+//! our own design.
 
 use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 
-use axum::body::Body;
+use axum::body::{Body, Bytes, HttpBody};
 use axum::response::Response;
 use ferrohealth_telemetry::request_log::RequestId;
-use http::Request;
 use http::header;
+use http::{Request, response::Parts};
+use http_body_util::BodyExt as _;
+use http_body_util::combinators::Collect;
+use hyper::body::Frame;
+use serde_json::Value;
 
-use super::Problem;
+use super::MEDIA_TYPE;
 
-/// The problem an answer was written from, while it has no `instance`.
-#[derive(Debug, Clone)]
-pub(crate) struct Pending(pub(crate) Box<Problem>);
+/// The mark of an answer written from a problem without an `instance`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pending;
 
 /// The length of a hyphenated UUID, the form the server mints its ids in.
 const ID_LENGTH: usize = uuid::fmt::Hyphenated::LENGTH;
+
+// NOTE: no specification governs this: our own design; a problem body past it passes
+// untouched rather than be held whole in memory a second time.
+const BODY_LIMIT: u64 = 1 << 20;
 
 /// The layer the stack mounts innermost.
 #[derive(Debug, Clone, Copy)]
@@ -41,9 +51,9 @@ impl<S> tower::Layer<S> for InstanceLayer {
     }
 }
 
-/// The service of [`InstanceLayer`]: writes each pending problem again with
-/// the request's server id as its `instance`, keeping the status and every
-/// other header.
+/// The service of [`InstanceLayer`]: adds the request's server id to each
+/// marked problem body as its `instance`, keeping the status and every
+/// header but the length.
 #[derive(Debug, Clone)]
 pub(crate) struct Instance<S> {
     inner: S,
@@ -70,7 +80,9 @@ where
             .and_then(|id| <[u8; ID_LENGTH]>::try_from(id.id().as_bytes()).ok());
         InstanceFuture {
             id,
-            inner: self.inner.call(request),
+            state: State::Inner {
+                inner: self.inner.call(request),
+            },
         }
     }
 }
@@ -80,7 +92,26 @@ pin_project_lite::pin_project! {
     pub(crate) struct InstanceFuture<F> {
         id: Option<[u8; ID_LENGTH]>,
         #[pin]
-        inner: F,
+        state: State<F>,
+    }
+}
+
+pin_project_lite::pin_project! {
+    /// Where [`InstanceFuture`] is: waiting on the product, or reading the
+    /// problem body it answered.
+    #[project = StateProj]
+    enum State<F> {
+        Inner {
+            #[pin]
+            inner: F,
+        },
+        Read {
+            #[pin]
+            body: Collect<Body>,
+            parts: Parts,
+            urn: String,
+        },
+        Done,
     }
 }
 
@@ -88,33 +119,91 @@ impl<F: Future<Output = Result<Response, E>>, E> Future for InstanceFuture<F> {
     type Output = F::Output;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
-        let id = self.id;
-        self.project()
-            .inner
-            .poll(cx)
-            .map_ok(|response| identify(id, response))
+        let mut this = self.project();
+        loop {
+            match this.state.as_mut().project() {
+                StateProj::Inner { inner } => {
+                    let response = ready!(inner.poll(cx))?;
+                    match readable(*this.id, response) {
+                        Ok((parts, body, urn)) => this.state.set(State::Read {
+                            body: body.collect(),
+                            parts,
+                            urn,
+                        }),
+                        Err(response) => return Poll::Ready(Ok(response)),
+                    }
+                }
+                StateProj::Read { body, parts, urn } => {
+                    let read = ready!(body.poll(cx));
+                    let parts = std::mem::replace(parts, Response::new(()).into_parts().0);
+                    let body = match read {
+                        Ok(read) => Body::from(identified(read.to_bytes(), urn)),
+                        Err(error) => Body::new(Failed(Some(error))),
+                    };
+                    this.state.set(State::Done);
+                    return Poll::Ready(Ok(Response::from_parts(parts, body)));
+                }
+                StateProj::Done => return Poll::Pending,
+            }
+        }
     }
 }
 
-/// `response` written again with `id` as its problem's `instance`, when it
-/// answers a pending problem; otherwise `response` as it is.
-fn identify(id: Option<[u8; ID_LENGTH]>, mut response: Response) -> Response {
-    if response.extensions().get::<Pending>().is_none() {
-        return response;
+/// The parts, the body and the `instance` of `response` when it answers a
+/// marked problem body this layer reads; otherwise `response` as it is.
+fn readable(
+    id: Option<[u8; ID_LENGTH]>,
+    mut response: Response,
+) -> Result<(Parts, Body, String), Response> {
+    if response.extensions_mut().remove::<Pending>().is_none() {
+        return Err(response);
     }
-    let Some(Pending(problem)) = response.extensions_mut().remove::<Pending>() else {
-        return response;
+    let problem = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|essence| essence.trim().eq_ignore_ascii_case(MEDIA_TYPE));
+    let small = response
+        .body()
+        .size_hint()
+        .exact()
+        .is_some_and(|length| length <= BODY_LIMIT);
+    let id = id.and_then(|id| uuid::Uuid::try_parse_ascii(&id).ok());
+    let (Some(id), true, true) = (id, problem, small) else {
+        return Err(response);
     };
-    let Some(id) = id.as_ref().and_then(|id| std::str::from_utf8(id).ok()) else {
-        return response;
-    };
-    let identified = problem.with_request_id(id);
-    if identified.instance().is_none() {
-        return response;
-    }
-    let (mut parts, _body) = response.into_parts();
+    let (mut parts, body) = response.into_parts();
     parts.headers.remove(header::CONTENT_LENGTH);
-    Response::from_parts(parts, Body::from(identified.to_json().to_string()))
+    Ok((parts, body, id.urn().to_string()))
+}
+
+/// `body` with `urn` as its `instance`, when it is a JSON object without one.
+fn identified(body: Bytes, urn: &str) -> Bytes {
+    // NOTE: RFC 9457 §3; a body that is not a JSON object is no problem to add a member to.
+    let Ok(Value::Object(mut problem)) = serde_json::from_slice::<Value>(&body) else {
+        return body;
+    };
+    if problem.contains_key("instance") {
+        return body;
+    }
+    problem.insert("instance".to_owned(), Value::from(urn));
+    Bytes::from(Value::Object(problem).to_string())
+}
+
+/// The body of a problem whose read failed: it answers the read's error.
+struct Failed(Option<axum::Error>);
+
+impl HttpBody for Failed {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        Poll::Ready(self.get_mut().0.take().map(Err))
+    }
 }
 
 #[cfg(test)]
