@@ -426,9 +426,7 @@ impl IntoResponse for Problem {
     fn into_response(self) -> Response {
         let mut response = answer(self.status(), self.to_json().to_string().into_bytes());
         if self.instance.is_none() {
-            response
-                .extensions_mut()
-                .insert(instance::Pending(Box::new(self)));
+            response.extensions_mut().insert(instance::Pending);
         }
         response
     }

@@ -10,6 +10,17 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The `instance` of a product's own problem is added to the body the
+  response carries when it leaves the product, so a problem body the
+  product wrote after `Problem`'s answer keeps every member it wrote
+  (#652). 0.16.6 wrote the problem of the first answer again in its place,
+  which dropped those members and turned a body of another media type,
+  such as a FHIR `OperationOutcome`, back into that problem. A marked body
+  of another media type, one that is not a JSON object and one with an
+  `instance` of its own pass untouched.
+
 ## [0.16.6] - 2026-12-13
 
 ### Added
