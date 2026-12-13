@@ -24,7 +24,7 @@
 //! `refusal::keep_status`, keep their shape.
 //!
 //! A product's own problem without an `instance` takes the server's request
-//! id as its `instance` inside the stack ([`instance`]), as the stack's own
+//! id as its `instance` inside the stack, as the stack's own
 //! bodies carry it.
 //!
 //! Neither body carries the request's path, a panic's message or anything
