@@ -10,6 +10,28 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- A product's own problem details take the server's request id as their
+  `instance` (RFC 9457 §3.1.5), as the stack's own refusals and panics
+  already carry it (#648). `Problem`'s answer without an `instance` keeps
+  the problem in its extensions, and the stack writes it again, innermost
+  and before compression, with the id as a `urn:uuid:` URI; the status and
+  every other header are kept. A problem with an `instance` of its own, and
+  any other body, pass untouched. A product no longer needs a middleware of
+  its own for it.
+- `caller_concurrency`, the per-caller bound on the requests in flight
+  beside `caller_rate`, keyed by the same `CallerKey` (#649).
+  `CallerConcurrency::new` reads each caller's bound from the product's
+  `Bound` (a closure works) at each request, so a bound lowered at run time
+  applies to the next request, and a bound that cannot be read admits
+  nothing. `take` returns a `Permit` that gives its place back when it
+  drops, also when the request is cancelled or the handler panics, or
+  `Busy`. The middleware `limit` answers a request over the bound
+  `503 Service Unavailable` with `Retry-After`, written with the product's
+  refusal body, and `refusal` is that answer for a product that decides
+  outside the middleware. A request without a key is not limited.
+
 ## [0.16.5] - 2026-12-10
 
 ### Fixed

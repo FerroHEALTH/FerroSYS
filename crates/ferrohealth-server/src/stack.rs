@@ -22,6 +22,7 @@ use crate::edge::{self, EdgeLayer, IdentifyLayer};
 use crate::health::{self, Health};
 use crate::overload::{Admission, AdmissionLayer};
 use crate::panic::PanicBody;
+use crate::problem::instance::InstanceLayer;
 use crate::refusal::RefusalBody;
 use crate::section::ServerSection;
 
@@ -273,6 +274,8 @@ fn wrap(
         .layer(edge)
         .layer(RequestBodyLimitLayer::new(section.body_limit_bytes()))
         .layer(DefaultBodyLimit::max(section.body_limit_bytes()));
+    // NOTE: RFC 9457 §3.1.5; the problem instance sits inside the compression, so a
+    // product problem takes its instance before the response is compressed.
     // NOTE: axum `Router::layer` wraps the routes in order, so the decoder sits innermost,
     // inside the wire body limit, and the edge has admitted the coding it reads.
     let routes = if section.request_decompression {
@@ -282,17 +285,19 @@ fn wrap(
     };
     let routes = if section.compression {
         routes.layer(
-            outer.layer(
-                CompressionLayer::new().gzip(true).br(true).compress_when(
-                    SizeAbove::new(section.compression_min_size.bytes())
-                        .and(NotForContentType::GRPC)
-                        .and(NotForContentType::IMAGES)
-                        .and(NotForContentType::SSE),
-                ),
-            ),
+            outer
+                .layer(
+                    CompressionLayer::new().gzip(true).br(true).compress_when(
+                        SizeAbove::new(section.compression_min_size.bytes())
+                            .and(NotForContentType::GRPC)
+                            .and(NotForContentType::IMAGES)
+                            .and(NotForContentType::SSE),
+                    ),
+                )
+                .layer(InstanceLayer),
         )
     } else {
-        routes.layer(outer)
+        routes.layer(outer.layer(InstanceLayer))
     };
     // NOTE: axum 0.8 `Router::route_layer` wraps the routes alone after routing, so the
     // bound sees the matched route, passes the health family and leaves every fallback out.

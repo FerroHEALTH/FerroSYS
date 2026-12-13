@@ -23,6 +23,10 @@
 //! own answers with them. A product's own bodies, and
 //! `refusal::keep_status`, keep their shape.
 //!
+//! A product's own problem without an `instance` takes the server's request
+//! id as its `instance` inside the stack ([`instance`]), as the stack's own
+//! bodies carry it.
+//!
 //! Neither body carries the request's path, a panic's message or anything
 //! a client sent, because a path can name a patient and a message can
 //! carry a value or a statement (§5): the detail is a fixed sentence and
@@ -39,6 +43,8 @@ use serde_json::{Map, Value};
 
 use crate::panic::PanicBody;
 use crate::refusal::RefusalBody;
+
+pub(crate) mod instance;
 
 /// The media type of a problem details JSON document (RFC 9457 §3).
 pub const MEDIA_TYPE: &str = "application/problem+json";
@@ -418,7 +424,13 @@ impl serde::Serialize for Problem {
 
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        answer(self.status(), self.to_json().to_string().into_bytes())
+        let mut response = answer(self.status(), self.to_json().to_string().into_bytes());
+        if self.instance.is_none() {
+            response
+                .extensions_mut()
+                .insert(instance::Pending(Box::new(self)));
+        }
+        response
     }
 }
 

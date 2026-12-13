@@ -33,7 +33,8 @@
 //! refusals and panics.
 //!
 //! [`caller_rate`] is the per-caller rate limit a product mounts inside its
-//! authentication.
+//! authentication, and [`caller_concurrency`] the per-caller bound on the
+//! requests in flight beside it.
 //!
 //! [`serve::serve`] runs the app until `SIGTERM` or `SIGINT`, then withdraws
 //! readiness, waits the drain delay and finishes the requests in flight
@@ -60,6 +61,7 @@
 
 pub mod api_headers;
 pub mod build_info;
+pub mod caller_concurrency;
 pub mod caller_rate;
 pub mod cli;
 pub mod client_address;
