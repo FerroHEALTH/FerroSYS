@@ -10,8 +10,28 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-14
+
+### Added
+
+- A request's `client_assertion` table takes `header`: the assertion is
+  signed fresh for every send as before and goes in that header field as
+  `Bearer <JWT>` in place of the form body, as a CDS Hooks 2.0 client
+  authenticates every call to a service (Trusting CDS Clients) (#659). Its
+  `aud` is the request's URL without query by default, the service
+  endpoint CDS Hooks names. A request with a header assertion needs no
+  form `content-type`; a `header` that is no field name, or that is also
+  one of the request's `headers`, refuses the plan.
+
 ### Changed
 
+- Breaking: `plan::ClientAssertion` has the field `header`, and
+  `credentials::Credentials::assertion` returns a
+  `credentials::Assertion`, the form fields or the header field and its
+  value, in place of the form fields as a `String` (#659). A consumer of
+  the library that builds a `ClientAssertion` sets `header: None`, and one
+  that calls `assertion` matches `Assertion::Form` for what it returned
+  before.
 - The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
   supported version (`rust-version`), the toolchain minus one minor release
   as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets

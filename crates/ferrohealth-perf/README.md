@@ -354,6 +354,27 @@ stays the server's. A request whose `content-type` is not
 `application/x-www-form-urlencoded`, an empty client id, a key that cannot
 be read and an algorithm the key cannot sign refuse the plan before any
 phase runs.
+
+A CDS Hooks 2.0 service authenticates its client by a JWT the client signs
+for every call and sends as `Authorization: Bearer <JWT>`, with an `aud`
+naming the service's URL and a `jti` the service spends once (CDS Hooks
+2.0, Trusting CDS Clients). The table's `header` sends the assertion in
+that header field in place of the form body, so a request needs no form
+`content-type`; the field must not also be one of the request's `headers`:
+
+```toml
+[[requests]]
+group = "cds"
+method = "POST"
+path = "/cds-services/patient-greeting"
+status = 200
+body = '{"hook": "patient-view", "hookInstance": "d1577c69-dfbe-44ad-ba6d-3e05e953b2ea", "context": {"userId": "Practitioner/1", "patientId": "1"}}'
+headers = { content-type = "application/json" }
+client_assertion = { client_id = "https://ehr.example/", key_file = "target/perf/client.pem", kid = "ehr-1", header = "authorization" }
+```
+
+The `client_id` is the JWT's `iss` and `sub`, and the `kid` names the key
+in the client's JWK Set, which CDS Hooks requires in the header.
 Arrival `i` sends request `i` modulo the set, so repeat an entry to weight
 it.
 
