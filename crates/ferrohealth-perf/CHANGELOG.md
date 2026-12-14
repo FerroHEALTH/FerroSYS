@@ -712,7 +712,8 @@ section and was never published; 0.24.1 is the first release of this change.
   `$GITHUB_STEP_SUMMARY`, and the host fingerprint with a warning when it
   differs from the baseline's (#249).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.32.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.33.0...HEAD
+[0.33.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.32.0...ferrohealth-perf-v0.33.0
 [0.32.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.31.0...ferrohealth-perf-v0.32.0
 [0.31.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.1...ferrohealth-perf-v0.31.0
 [0.30.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.30.0...ferrohealth-perf-v0.30.1
