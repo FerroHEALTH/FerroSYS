@@ -54,7 +54,7 @@ rustls-platform-verifier.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros", "net", "io-util"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros", "net", "io-util", "process", "signal"] }
 tokio-postgres.workspace = true
 tokio-postgres-rustls.workspace = true
 tokio-rustls.workspace = true

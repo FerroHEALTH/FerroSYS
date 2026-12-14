@@ -51,6 +51,7 @@
 //! (#286); the report records the values of every instance. No
 //! specification governs the mode: our own design (#278).
 
+pub mod arm;
 pub mod instances;
 pub mod judge;
 

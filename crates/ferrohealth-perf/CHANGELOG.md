@@ -10,6 +10,18 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `ferrohealth-perf gate` runs a whole A/B gate around a product's arm
+  command, so no product keeps a copy of the mechanics (#660). It resolves
+  the base as `base` does and extracts it with `git archive`, or takes
+  `--base-dir`. It runs `--build` in each tree and `--arm` once per arm,
+  reads the values file each arm writes (`URL`, `PID` or `CGROUP`,
+  `DATABASE_URL`, `MLLP_ADDRESS`, `VAR`, `STOP`) and runs `ab` over both.
+  It stops both arms on every way out, `SIGINT` and `SIGTERM` included. The
+  library form is `gate::run`, and `ab::arm::servers` builds an arm's
+  instances for both `ab` and `gate`.
+
 ## [0.33.0] - 2026-12-14
 
 ### Added

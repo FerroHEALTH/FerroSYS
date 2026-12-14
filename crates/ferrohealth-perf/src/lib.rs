@@ -46,6 +46,7 @@ pub mod compare;
 pub mod credentials;
 pub mod database;
 pub mod fingerprint;
+pub mod gate;
 pub mod histogram;
 pub mod load;
 pub mod metric;
