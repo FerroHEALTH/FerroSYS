@@ -14,6 +14,10 @@ fn schemas() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/specs/ferropulse/schemas")
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn read_json(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).expect("the vendored file reads"))
         .expect("JSON")
@@ -24,6 +28,10 @@ fn validator() -> jsonschema::Validator {
         .expect("the schema compiles")
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn examples(validity: &str) -> Vec<(String, Value)> {
     let dir = schemas().join("examples/report-envelope.v2").join(validity);
     let mut out: Vec<(String, Value)> = std::fs::read_dir(&dir)
@@ -42,10 +50,18 @@ fn examples(validity: &str) -> Vec<(String, Value)> {
     out
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn body(report: &Value) -> Vec<u8> {
     serde_json::to_vec(report).expect("serializes")
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn daily() -> Value {
     json!({
         "schema": 2,
@@ -73,6 +89,10 @@ fn daily() -> Value {
 
 /// Sets the member at `pointer` of `report` to `value`, or removes it when
 /// `value` is `None`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn with(mut report: Value, pointer: &str, value: Option<Value>) -> Value {
     let (parent, name) = pointer.rsplit_once('/').expect("a pointer");
     let target = report.pointer_mut(parent).expect("the parent exists");
@@ -134,9 +154,17 @@ fn a_ferrotask_report_reads_as_ferrotask() {
 
 /// A refused report: its name, the report, the member refused and the
 /// rule it breaks.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 type Case = (&'static str, Value, &'static str, fn(&Rule) -> bool);
 
 #[expect(clippy::too_many_lines, reason = "one table of the refusal cases")]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refusals() -> Vec<Case> {
     vec![
         (
@@ -358,6 +386,10 @@ fn a_start_report_carries_first_start_and_no_metrics() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_bounds_admit_their_edge_and_refuse_one_past_it() {
     let validator = validator();
     let members = |n: usize, value: Value| {

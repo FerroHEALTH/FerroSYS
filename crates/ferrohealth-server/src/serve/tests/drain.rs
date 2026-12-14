@@ -240,7 +240,7 @@ async fn an_http2_handler_still_running_at_the_bound_is_cancelled_when_run_retur
     let product = Router::new().route(
         "/hold",
         get({
-            let (started, dropped) = (started.clone(), dropped.clone());
+            let (started, dropped) = (Arc::clone(&started), Arc::clone(&dropped));
             move || Stubborn {
                 polls: 0,
                 started,

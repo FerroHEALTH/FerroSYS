@@ -120,6 +120,10 @@ async fn get_status(app: Router, uri: &str) -> (StatusCode, http::HeaderMap, Str
     )
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn refusing() -> StackPolicy {
     StackPolicy {
         refusal_body: ferrohealth_server::refusal::from_server_id(

@@ -276,6 +276,10 @@ fn the_schema_carries_each_grammar() {
 
 #[cfg(feature = "schema")]
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_client_identity_takes_the_secret_schema() {
     let tls = serde_json::to_value(schemars::schema_for!(
         ferrohealth_config::tls::TlsClientSection

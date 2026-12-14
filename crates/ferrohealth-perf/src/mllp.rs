@@ -351,6 +351,10 @@ impl Sender {
         Self::build(plan, address, |path| Message::read_filled(path, values))
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a run nonce is non-key randomness, a random version 4 UUID"
+    )]
     fn build(
         plan: &Plan,
         address: Option<&str>,

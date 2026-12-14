@@ -282,6 +282,10 @@ impl AbReport {
 
 /// The `base` and `head` of a written object as lists: a report or its
 /// values of schema 1 name one per arm.
+#[expect(
+    clippy::disallowed_types,
+    reason = "an A/B report is reshaped member by member as JSON"
+)]
 fn each_arm_a_list(object: &mut serde_json::Map<String, serde_json::Value>) {
     for arm in ["base", "head"] {
         if let Some(one) = object.get_mut(arm).filter(|v| !v.is_array()) {

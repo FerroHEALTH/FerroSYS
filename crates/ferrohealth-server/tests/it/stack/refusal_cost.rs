@@ -352,6 +352,10 @@ async fn refusal_cost() {
 }
 
 /// The lines `capture` holds whose message is `message`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn lines_of(capture: &Capture, message: &str) -> Vec<serde_json::Value> {
     let log = String::from_utf8(capture.0.lock().expect("the buffer").clone()).expect("UTF-8");
     log.lines()

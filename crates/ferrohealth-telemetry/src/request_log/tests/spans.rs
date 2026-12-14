@@ -71,6 +71,10 @@ async fn a_client_traceparent_is_never_the_parent_of_the_request_span() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn an_unknown_method_is_other_everywhere_and_a_server_error_marks_the_span() {
     let exporter = InMemorySpanExporter::default();
     let provider = SdkTracerProvider::builder()
@@ -212,6 +216,10 @@ async fn an_event_checked_and_never_written_takes_no_request_span_from_the_expor
 /// Serves one request to a handler that reports whether it runs in a span,
 /// under the `json` console and `telemetry`, and returns that report and the
 /// console's line.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn served_in_span(telemetry: &Telemetry) -> (bool, serde_json::Value) {
     let section = TelemetrySection {
         format: Format::Json,

@@ -173,6 +173,15 @@ pub(crate) struct Verify {
     pub(crate) certs: Vec<OsString>,
 }
 
+/// The JSON object a verification line names its signers in.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the SOP verification line carries its signers as a JSON object"
+)]
+fn signers_json(signers: &[&str]) -> serde_json::Value {
+    serde_json::json!({ "signers": signers })
+}
+
 pub(crate) fn verify(arguments: &Verify, data: &[u8]) -> Result<Vec<u8>, Failure> {
     let not_before = date::parse(arguments.not_before.as_deref().unwrap_or("-"))?;
     let not_after = date::parse(arguments.not_after.as_deref().unwrap_or("now"))?;
@@ -226,7 +235,7 @@ pub(crate) fn verify(arguments: &Verify, data: &[u8]) -> Result<Vec<u8>, Failure
                 Mode::Binary => "binary",
                 Mode::Text => "text",
             };
-            let json = serde_json::json!({ "signers": signers });
+            let json = signers_json(&signers);
             writeln!(
                 out,
                 "{} {fingerprint:X} {fingerprint:X} mode:{mode} {json}",

@@ -89,10 +89,20 @@ where
         let mut target = self.target.lock().unwrap_or_else(PoisonError::into_inner);
         let _written = target.write_all(&line).and_then(|()| target.flush());
     }
+}
 
+/// A queue of any target, as the telemetry that closes it holds it.
+pub(crate) trait Close: Send + Sync {
     /// Writes every queued line, in order, stops the writer thread, and has
     /// every later line written on the thread that emits it.
-    pub(crate) fn close(&self) {
+    fn close(&self);
+}
+
+impl<T> Close for Queue<T>
+where
+    T: Write + Send + 'static,
+{
+    fn close(&self) {
         let closed = self
             .sender
             .write()
@@ -107,21 +117,6 @@ where
         if let Some(worker) = worker {
             let _joined = worker.join();
         }
-    }
-}
-
-/// A queue of any target, as the telemetry that closes it holds it.
-pub(crate) trait Close: Send + Sync {
-    /// Writes every queued line, in order, and stops the writer thread.
-    fn close(&self);
-}
-
-impl<T> Close for Queue<T>
-where
-    T: Write + Send + 'static,
-{
-    fn close(&self) {
-        Queue::close(self);
     }
 }
 
@@ -206,7 +201,7 @@ mod tests {
 
     use tracing_subscriber::fmt::MakeWriter as _;
 
-    use super::{Queue, QueueWriter};
+    use super::{Close as _, Queue, QueueWriter};
 
     /// A target the test reads back.
     #[derive(Clone, Default)]

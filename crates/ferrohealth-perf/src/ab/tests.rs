@@ -447,6 +447,10 @@ fn the_summary_shows_base_head_ratio_tolerance_and_floor() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_report_round_trips_through_its_file() {
     let mut report = ab(&[10, 10, 10], &[10, 10, 10]);
     report.verdict = Some(judge(&report).unwrap());
@@ -522,6 +526,10 @@ fn an_arm_on_one_instance_is_a_note() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_report_of_schema_1_reads_as_one_instance_per_arm() {
     let report = ab(&[10, 10], &[10, 10]);
     let mut old = serde_json::to_value(&report).unwrap();

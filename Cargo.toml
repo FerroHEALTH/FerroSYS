@@ -193,6 +193,7 @@ unused_lifetimes = "warn"
 redundant_lifetimes = "warn"
 trivial_casts = "warn"
 trivial_numeric_casts = "warn"
+let_underscore_lock = "deny"
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
@@ -266,6 +267,18 @@ mem_forget = "deny"
 pointer_format = "deny"
 empty_drop = "warn"
 deref_by_slicing = "warn"
+# Intent made visible: pointer clones, divergent loops, Err returns.
+clone_on_ref_ptr = "warn"
+infinite_loop = "warn"
+try_err = "warn"
+same_name_method = "warn"
+mixed_read_write_in_expression = "warn"
+debug_assert_with_mut_call = "warn"
+cfg_not_test = "warn"
+# Manifest hygiene (C-FEATURE): pinned versions, additive feature names.
+wildcard_dependencies = "deny"
+redundant_feature_names = "deny"
+negative_feature_names = "deny"
 
 # A clean 500 relies on catch_unwind, which only catches unwinding panics, and
 # tests ignore the panic setting, so abort would be untestable

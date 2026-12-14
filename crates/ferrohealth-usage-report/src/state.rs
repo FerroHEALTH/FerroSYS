@@ -105,6 +105,14 @@ impl StateDir {
     /// Returns [`StateError::Io`] when the file cannot be read or written, and
     /// [`StateError::InstanceId`] when it holds no UUID: a damaged id is
     /// refused, because a new one would count as a new installation.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an installation id is fully random by design, so it carries no time"
+    )]
+    #[expect(
+        clippy::same_name_method,
+        reason = "the inherent method is the type's own API, and the trait implementation forwards to it so a caller can hold the type behind the trait"
+    )]
     pub fn instance(&self) -> Result<Instance, StateError> {
         let path = self.root.join(INSTANCE_FILE);
         match std::fs::read_to_string(&path) {
@@ -131,6 +139,10 @@ impl StateDir {
     ///
     /// # Errors
     /// Returns [`StateError::Io`] when `now` cannot be recorded.
+    #[expect(
+        clippy::same_name_method,
+        reason = "the inherent method is the type's own API, and the trait implementation forwards to it so a caller can hold the type behind the trait"
+    )]
     pub fn claim_start(&self, now: jiff::Timestamp) -> Result<bool, StateError> {
         let path = self.root.join(LAST_START_FILE);
         // NOTE: no specification governs this: our own design; a missing or

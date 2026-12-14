@@ -143,6 +143,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_panic_leaves_one_line_without_its_message() {
         let capture = Capture::default();
         let subscriber =

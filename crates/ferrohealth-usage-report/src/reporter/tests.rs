@@ -5,6 +5,11 @@
 //! refusal or an unreachable collector, one store shared by two processes,
 //! the switch and the host memory.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the tests' fixtures and wire assertions are JSON"
+)]
+
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -69,6 +74,10 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/specs/ferropulse/schemas")
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn read_json(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).expect("the vendored file reads"))
         .expect("JSON")
@@ -79,6 +88,10 @@ fn validator() -> jsonschema::Validator {
         .expect("the schema compiles")
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn examples(validity: &str) -> Vec<(String, Value)> {
     let dir = fixtures()
         .join("examples/report-envelope.v2")
@@ -100,6 +113,10 @@ fn examples(validity: &str) -> Vec<(String, Value)> {
     out
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn assert_valid(report: &Value) {
     let errors: Vec<String> = validator()
         .iter_errors(report)
@@ -197,6 +214,10 @@ async fn the_start_and_daily_reports_validate_against_the_envelope() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_report_reaches_the_collector_and_a_refusal_keeps_its_status() {
     let collector = MockServer::start().await;
     Mock::given(method("POST"))
@@ -263,6 +284,10 @@ impl ProductSection for Task {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_ferrotask_start_report_reaches_the_collector_and_validates() {
     let collector = MockServer::start().await;
     Mock::given(method("POST"))
@@ -327,6 +352,10 @@ struct Shared {
 }
 
 impl Shared {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a fixture id is non-key randomness, a random version 4 UUID"
+    )]
     fn new() -> Self {
         Self {
             id: uuid::Uuid::new_v4(),
@@ -409,6 +438,10 @@ fn shared_reporter(collector: &str, store: &Arc<Shared>, requests: u64) -> Repor
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn two_processes_over_one_store_send_one_start_and_one_daily_of_both_counts() {
     let collector = MockServer::start().await;
     Mock::given(method("POST"))

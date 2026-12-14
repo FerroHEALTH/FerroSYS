@@ -12,6 +12,9 @@ released by the tag `ferrohealth-secret-vX.Y.Z`.
 
 ### Changed
 
+- The JSON Schema of `dir::SecretDirConfig` under the `schema` feature is
+  written by hand, with the same members, required list and default, and a
+  description that no longer quotes the type's code example (#663).
 - The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
   supported version (`rust-version`), the toolchain minus one minor release
   as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets

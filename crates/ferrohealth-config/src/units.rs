@@ -499,6 +499,7 @@ mod schema {
             Cow::Borrowed("ferrohealth_config::units::Duration")
         }
 
+        #[expect(clippy::disallowed_types, reason = "a JSON Schema is a JSON document")]
         fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
             json_schema!({
                 "type": "string",
@@ -518,6 +519,7 @@ mod schema {
             Cow::Borrowed("ferrohealth_config::units::ByteSize")
         }
 
+        #[expect(clippy::disallowed_types, reason = "a JSON Schema is a JSON document")]
         fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
             json_schema!({
                 "type": "string",

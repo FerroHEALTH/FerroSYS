@@ -226,6 +226,10 @@ async fn without_client_auth_no_certificate_is_asked() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_get_over_the_pinned_tls_reads_the_status_and_the_body() {
     let files = Files::new();
     let address = start(&files.section(ClientAuth::Required, false)).await;

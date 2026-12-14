@@ -3,6 +3,14 @@
 
 //! The `[telemetry]` section of a product's configuration.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::fmt;
 
 use ferrohealth_config::tls::TlsClientSection;

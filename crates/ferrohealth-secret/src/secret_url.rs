@@ -121,6 +121,7 @@ impl schemars::JsonSchema for SecretUrl {
         std::borrow::Cow::Borrowed("ferrohealth_secret::secret_url::SecretUrl")
     }
 
+    #[expect(clippy::disallowed_types, reason = "a JSON Schema is a JSON document")]
     fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
             "type": "string",

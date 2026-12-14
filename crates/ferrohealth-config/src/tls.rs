@@ -10,6 +10,14 @@
 //! no file: `ferrohealth-server`'s `tls_client::TlsClient` is the one reader
 //! of it. No specification governs the keys: our own design.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive and JSON Schema literals expand to serde_json::Map"
+    )
+)]
+
 use std::path::PathBuf;
 
 use ferrohealth_secret::secret::Secret;

@@ -148,6 +148,10 @@ async fn a_brotli_body_reaches_the_handler_decoded() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn another_coding_is_refused_415_with_accept_encoding_in_the_product_shape() {
     for coding in ["zstd", "deflate", "gzip, br"] {
         let app = app(echo(), serving(), &decoding(true), refusing());
@@ -189,6 +193,10 @@ impl HttpBody for Chunks {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_body_that_decodes_past_the_limit_is_refused_413_without_decoding_the_rest() {
     // A mebibyte of zeros is about a kibibyte in gzip, under the wire limit.
     let bomb = encoded("gzip", &vec![0_u8; 1 << 20]).await;
@@ -213,6 +221,10 @@ async fn a_body_that_decodes_past_the_limit_is_refused_413_without_decoding_the_
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_corrupt_stream_is_refused_400_in_the_product_shape() {
     let app = app(echo(), serving(), &decoding(true), refusing());
     for coding in ["gzip", "br"] {

@@ -574,6 +574,10 @@ impl Console {
     /// The console of this process: whether its stdout is a terminal, and
     /// its `NO_COLOR`.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the console honours the NO_COLOR convention (no-color.org), which is no configuration of the product"
+    )]
     pub fn detect() -> Self {
         Self::new(
             io::stdout().is_terminal(),

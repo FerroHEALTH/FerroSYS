@@ -655,6 +655,10 @@ async fn reload_on_signal(tls: Arc<crate::tls::ReloadableTls>) {
 }
 
 /// Reads the listener's TLS files again every `period`.
+#[expect(
+    clippy::infinite_loop,
+    reason = "the reload runs until its task is dropped, and an async fn cannot return `!`"
+)]
 async fn reload_every(tls: Arc<crate::tls::ReloadableTls>, period: Duration) {
     let mut ticks = tokio::time::interval(period);
     ticks.tick().await;

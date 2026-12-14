@@ -60,6 +60,10 @@ fn beside_and_fallback(section: &ServerSection, policy: StackPolicy) -> Router {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn routes_beside_the_base_path_and_the_fallback_run_inside_the_stack() {
     let capture = Capture::default();
     let subscriber = tracing_subscriber::fmt()
@@ -138,6 +142,10 @@ async fn routes_beside_the_base_path_and_the_fallback_run_inside_the_stack() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn every_layer_covers_the_routes_beside_and_the_fallback() {
     let section = ServerSection {
         compression_min_size: ferrohealth_config::units::ByteSize::ZERO,
@@ -188,6 +196,10 @@ async fn every_layer_covers_the_routes_beside_and_the_fallback() {
 }
 
 #[tokio::test(start_paused = true)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_slow_route_beside_is_answered_503_with_the_product_body() {
     let app = Stack::new(product(), serving(), &section(), refusing())
         .beside(Router::new().route(

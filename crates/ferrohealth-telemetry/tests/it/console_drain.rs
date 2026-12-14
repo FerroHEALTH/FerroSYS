@@ -29,6 +29,10 @@ const LINES: usize = 40_000;
     clippy::exit,
     reason = "the process ends right after the shutdown, with no time for the writer thread to catch up"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+)]
 fn console_drain_child() {
     if std::env::var_os(CHILD).is_none() {
         return;
@@ -114,6 +118,10 @@ fn the_lines_before_the_shutdown_reach_stdout() {
     clippy::exit,
     reason = "the process ends right after the drop, with no time for the writer thread to catch up"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+)]
 fn early_return_child() {
     if std::env::var_os(CHILD).is_none() {
         return;
@@ -148,6 +156,10 @@ fn an_early_return_without_the_shutdown_keeps_its_lines() {
 #[expect(
     clippy::exit,
     reason = "the process ends right after the drop, with no time for the writer thread to catch up"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
 )]
 fn shutdown_then_drop_child() {
     if std::env::var_os(CHILD).is_none() {

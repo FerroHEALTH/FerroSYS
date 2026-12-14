@@ -37,6 +37,10 @@ struct AssertionChecker {
 }
 
 impl AssertionChecker {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn check(&self, request: &Request) -> Result<(), String> {
         let form: Vec<(String, String)> = url::form_urlencoded::parse(&request.body)
             .into_owned()

@@ -13,6 +13,10 @@ use crate::sop::exit::{Exit, Failure};
 /// variable (§7.1.1), `@FD:n` the open file descriptor `n` (§7.1.2), and
 /// any other name the file of that name. Another `@` prefix is refused
 /// (§7.1), and so is a designator that is also the name of a file (§11.9).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the SOP @ENV: designator names an environment variable to read"
+)]
 pub(crate) fn read(name: &OsStr) -> Result<Vec<u8>, Failure> {
     let Some(text) = name.to_str() else {
         return read_file(Path::new(name));

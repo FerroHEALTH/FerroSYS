@@ -90,6 +90,10 @@ fn request() -> http::Request<Body> {
         .expect("the request builds")
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn json_lines(
     log: RequestLog,
     app: impl FnOnce(RequestLog) -> Router,

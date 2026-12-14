@@ -604,6 +604,10 @@ fn log_failure(event: &'static str, error: &ReportError) {
     );
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the daily spread draws 122 random bits from the operating system through a version 4 UUID"
+)]
 fn next_daily_wait() -> Duration {
     // NOTE: a v4 UUID is 122 random bits from the operating system
     // (<https://docs.rs/uuid/latest/uuid/struct.Uuid.html#method.new_v4>).

@@ -21,6 +21,11 @@
 //! assert!(matches!(refusal.rule(), Rule::Unknown | Rule::Missing | Rule::Const));
 //! ```
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the product's status is kept as raw JSON for the product's own reader (envelope v2)"
+)]
+
 mod strict;
 
 use std::collections::BTreeMap;
