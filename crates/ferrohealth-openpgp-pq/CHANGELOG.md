@@ -10,7 +10,19 @@ released by the tag `ferrohealth-openpgp-pq-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
+  supported version (`rust-version`), the toolchain minus one minor release
+  as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets
+  `homepage`, which repeated the `repository` URL and which Cargo 1.100
+  reports as redundant.
+
 ### Security
+
+Shipped with functional changes because: the change beside it moves the
+toolchain and the minimum supported Rust version and changes no behaviour,
+so a security-only release would carry the same code.
 
 - RUSTSEC-2026-0620, the scalar multiplication bug in the AVX-512 backend
   of `curve25519-dalek`, is accepted for the 4.1.3 that rPGP 0.21 carries,

@@ -9,10 +9,9 @@ members = ["crates/*", "tools/*"]
 # `<crate>-v<version>`; the rest of the package metadata is shared.
 [workspace.package]
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.99"
 license = "BUSL-1.1"
 repository = "https://github.com/FerroHEALTH/FerroSYS"
-homepage = "https://github.com/FerroHEALTH/FerroSYS"
 authors = ["Ruben Talstra"]
 
 # The authoritative third-party set. A crate takes a dependency with

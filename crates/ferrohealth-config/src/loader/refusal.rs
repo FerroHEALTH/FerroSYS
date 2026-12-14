@@ -55,7 +55,7 @@ pub(super) fn follows_a_drop(
     else {
         return false;
     };
-    let mut path: Vec<String> = key.map(segments).unwrap_or_default();
+    let mut path: Vec<String> = key.map_or_default(segments);
     path.push(field.to_owned());
     dropped.contains(&path)
 }

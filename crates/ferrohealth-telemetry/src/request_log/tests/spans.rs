@@ -121,8 +121,7 @@ fn an_unknown_method_is_other_everywhere_and_a_server_error_marks_the_span() {
                 .attributes
                 .iter()
                 .find(|kv| kv.key.as_str() == "http.request.method")
-                .map(|kv| kv.value.to_string())
-                .unwrap_or_default();
+                .map_or_default(|kv| kv.value.to_string());
             assert_eq!(opentelemetry::trace::SpanKind::Server, span.span_kind);
             (span.name.to_string(), method, span.status.clone())
         })

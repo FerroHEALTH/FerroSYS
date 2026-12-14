@@ -106,10 +106,7 @@ async fn listen(pki: &Pki, presented: &Arc<Mutex<Vec<Vec<u8>>>>) -> String {
                     return;
                 };
                 if let Some(chain) = tls.get_ref().1.peer_certificates() {
-                    let first = chain
-                        .first()
-                        .map(|c| c.as_ref().to_vec())
-                        .unwrap_or_default();
+                    let first = chain.first().map_or_default(|c| c.as_ref().to_vec());
                     presented.lock().unwrap().push(first);
                 }
                 let mut buffer = [0_u8; 4096];
@@ -237,10 +234,7 @@ impl ProofChecker {
         let signature = URL_SAFE_NO_PAD
             .decode(signature)
             .map_err(|e| e.to_string())?;
-        let signed = proof
-            .rsplit_once('.')
-            .map(|(input, _)| input)
-            .unwrap_or_default();
+        let signed = proof.rsplit_once('.').map_or_default(|(input, _)| input);
         let verified = if self.alg == "ES256" {
             let mut point = vec![4_u8];
             point.extend(member("x").map_err(|e| e.to_string())?);
