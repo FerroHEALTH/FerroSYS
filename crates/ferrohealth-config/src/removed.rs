@@ -95,6 +95,7 @@ impl schemars::JsonSchema for Removed {
         std::borrow::Cow::Borrowed("ferrohealth_config::removed::Removed")
     }
 
+    #[expect(clippy::disallowed_types, reason = "a JSON Schema is a JSON document")]
     fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
         schemars::json_schema!({
             "not": {},

@@ -28,6 +28,10 @@ pub(super) fn capturing() -> (Capture, tracing::subscriber::DefaultGuard) {
     (capture, tracing::subscriber::set_default(subscriber))
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn request_lines(capture: &Capture) -> Vec<serde_json::Value> {
     let log = String::from_utf8(capture.0.lock().expect("the buffer").clone()).expect("UTF-8");
     log.lines()
@@ -130,6 +134,10 @@ async fn a_caught_panic_leaves_its_request_line() {
     }
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn gateway() -> StackPolicy {
     StackPolicy {
         refusal_body: ferrohealth_server::refusal::from_server_id(
@@ -155,6 +163,10 @@ fn gateway() -> StackPolicy {
 }
 
 #[tokio::test(start_paused = true)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_refusal_body_may_answer_its_own_status() {
     let app = app(product(), serving(), &section(), gateway());
     let (capture, _default) = capturing();
@@ -231,6 +243,10 @@ async fn without_the_mark_the_stack_keeps_its_own_status() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_default_body_writes_the_extractors_413_as_a_problem() {
     let app = app(product(), serving(), &section(), StackPolicy::default());
     let request = http::Request::builder()
@@ -280,6 +296,10 @@ impl axum::body::HttpBody for Chunks {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_streamed_body_past_the_limit_in_chunks_is_written_with_the_product_body() {
     let app = app(product(), serving(), &section(), refusing());
     let request = http::Request::builder()
@@ -305,6 +325,10 @@ fn problems() -> StackPolicy {
 }
 
 /// The status, the content type and the JSON body of `request`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn problem_of(
     app: Router,
     request: http::Request<Body>,

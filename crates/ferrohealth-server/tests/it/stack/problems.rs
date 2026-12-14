@@ -80,6 +80,10 @@ fn rewritten(content_type: &'static str, body: &'static str) -> Response {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_instance_joins_the_members_the_product_wrote() {
     let app = stack::app(product(), serving(), &section(), StackPolicy::default());
     let (status, headers, body) = get_status(app, "/ferrosys/members").await;
@@ -121,6 +125,10 @@ async fn an_identified_another_or_a_non_json_body_passes_untouched() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_product_problem_carries_the_request_id_the_response_echoes() {
     let app = stack::app(product(), serving(), &section(), StackPolicy::default());
     let (status, headers, body) = get_status(app.clone(), "/ferrosys/conflict").await;

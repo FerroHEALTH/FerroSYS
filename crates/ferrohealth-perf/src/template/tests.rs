@@ -169,6 +169,10 @@ fn one_seed_sends_the_same_values_and_another_seed_others() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn every_place_of_one_send_carries_the_same_draw() {
     let plan = plan(FEED);
     let sent = sends(&templates(&plan), &plan, 3);

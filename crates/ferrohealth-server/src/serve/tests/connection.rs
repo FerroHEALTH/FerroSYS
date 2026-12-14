@@ -221,7 +221,7 @@ impl crate::serve::Accept for Exhausted {
 async fn the_accept_loop_backs_off_while_descriptors_are_exhausted() {
     let attempts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let listener = Exhausted {
-        attempts: attempts.clone(),
+        attempts: std::sync::Arc::clone(&attempts),
         limit: 10_000,
     };
     let connections =

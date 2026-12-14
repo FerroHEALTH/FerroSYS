@@ -20,6 +20,14 @@ use crate::support::{self, PLANT, PLANT_DATABASE, Planted};
 /// selected and [`PLANT`] set; in an ordinary test run the variable is
 /// unset and there is nothing to do.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+)]
+#[expect(
+    clippy::infinite_loop,
+    reason = "the planted child spins until the test that started it kills it"
+)]
 fn planted_process() {
     let Ok(what) = std::env::var(PLANT) else {
         return;

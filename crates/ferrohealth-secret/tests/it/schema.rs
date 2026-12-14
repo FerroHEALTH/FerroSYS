@@ -11,6 +11,10 @@ use serde_json::{Value, json};
 /// The keywords that would carry or suggest a value.
 const VALUE_KEYWORDS: [&str; 5] = ["default", "examples", "const", "enum", "pattern"];
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn assert_no_value(schema: &Value) {
     for keyword in VALUE_KEYWORDS {
         assert!(
@@ -47,6 +51,10 @@ fn a_secret_url_is_a_string_whose_credentials_are_named_secret() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_section_refers_to_each_secret_by_its_name() {
     #[derive(schemars::JsonSchema)]
     #[expect(dead_code, reason = "only the schema of the section is read")]
@@ -61,4 +69,20 @@ fn a_section_refers_to_each_secret_by_its_name() {
     );
     assert_eq!(schema["$defs"]["Secret"]["writeOnly"], json!(true));
     assert_eq!(schema["required"], json!(["url"]));
+}
+
+#[test]
+fn a_secret_directory_names_its_directory_and_polls_every_ten_seconds_by_default() {
+    let schema = serde_json::to_value(schemars::schema_for!(
+        ferrohealth_secret::dir::SecretDirConfig
+    ))
+    .expect("a schema serializes");
+    assert_eq!(schema["type"], json!("object"));
+    assert_eq!(schema["required"], json!(["dir"]));
+    assert_eq!(schema["additionalProperties"], json!(false));
+    assert_eq!(schema["properties"]["dir"]["type"], json!("string"));
+    let poll = &schema["properties"]["poll_seconds"];
+    assert_eq!(poll["$ref"], json!("#/$defs/PollSeconds"));
+    assert_eq!(poll["default"], json!(10));
+    assert_eq!(schema["$defs"]["PollSeconds"]["minimum"], json!(1));
 }

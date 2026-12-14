@@ -124,6 +124,10 @@ type Record = (usize, Vec<String>);
 /// One row: its line and its fields by name.
 type Row = (usize, BTreeMap<String, String>);
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a template's data file is a JSON object of any members"
+)]
 fn json_lines(text: &str) -> Result<Vec<Row>, (usize, String)> {
     let mut rows = Vec::new();
     for (line, content) in (1_usize..).zip(text.lines()) {

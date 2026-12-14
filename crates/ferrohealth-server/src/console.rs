@@ -40,6 +40,10 @@ pub struct CspNonce(String);
 impl CspNonce {
     /// Mints a nonce: 128 random bits, hex-encoded.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a CSP nonce is non-key randomness, the random bits of a version 4 UUID"
+    )]
     pub fn mint() -> Self {
         Self(uuid::Uuid::new_v4().simple().to_string())
     }

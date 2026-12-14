@@ -247,6 +247,10 @@ async fn received_paths(server: &MockServer) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn each_arrival_sends_its_own_draw_and_a_seed_sends_them_again() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("patients.jsonl");

@@ -69,6 +69,10 @@ impl Drop for Planted {
 /// The superuser URL of the test PostgreSQL, or `None` off CI when none is
 /// given. On CI (`CI` set) a missing URL fails the test, so the database
 /// cases never pass there without running.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+)]
 pub(crate) fn database_url() -> Option<String> {
     match std::env::var(DATABASE) {
         Ok(url) if !url.is_empty() => Some(url),

@@ -38,6 +38,10 @@ fn slow_writes() -> Router {
 
 /// Writes `head` and `body` on a fresh connection to `address`, keeps it
 /// open, and returns the status line and the `detail` of the answer.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn answer(address: std::net::SocketAddr, head: &str, body: &[u8]) -> (String, String) {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     let mut stream = tokio::net::TcpStream::connect(address)

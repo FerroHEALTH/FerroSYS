@@ -33,6 +33,11 @@
 //! the `instance` is the server's request id as a `urn:uuid:` URI. What a
 //! product writes into its own problems is the product's to vet.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "an RFC 9457 problem document carries extension members of any JSON type (RFC 9457 section 3.2)"
+)]
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;

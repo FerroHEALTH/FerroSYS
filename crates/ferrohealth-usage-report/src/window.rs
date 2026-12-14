@@ -192,6 +192,13 @@ impl Window {
     }
 
     /// Records one finished request.
+    #[cfg_attr(
+        feature = "telemetry",
+        expect(
+            clippy::same_name_method,
+            reason = "the inherent method is the type's own API, and the Recorder implementation forwards to it"
+        )
+    )]
     pub fn record(
         &self,
         method: &Method,
@@ -460,7 +467,7 @@ mod tests {
             Some("/fhir/Patient/{id}" | "/fhir/Observation/{id}") => Key::new("read"),
             _ => None,
         }));
-        let log = RequestLog::new(&[]).with_recorder(window.clone());
+        let log = RequestLog::new(&[]).with_recorder(Arc::<Window>::clone(&window));
         let app = Router::new()
             .route("/fhir/Patient/{id}", get(|| async { "{}" }))
             .route(

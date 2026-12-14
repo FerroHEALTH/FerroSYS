@@ -460,6 +460,10 @@ fn compare_command(args: &CompareArgs) -> Result<u8, Box<dyn Error>> {
 
 /// Prints the summary, writes it to `path`, and appends it to the step
 /// summary of a GitHub Actions job.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "GitHub Actions names the job summary file in GITHUB_STEP_SUMMARY, which is no configuration"
+)]
 fn publish(text: &str, path: Option<&Path>) -> Result<(), Box<dyn Error>> {
     print!("{text}");
     if let Some(path) = path {

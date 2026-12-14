@@ -13,6 +13,11 @@
 //! without the marker. No specification governs where the id comes from:
 //! our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "this module adds the instance member to a problem document read as a JSON object (RFC 9457 section 3)"
+)]
+
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};
 

@@ -19,6 +19,10 @@ use tracing_subscriber::layer::SubscriberExt as _;
 use super::{Capture, Count, app, get_request, json_lines, request};
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_line_names_the_template_and_the_server_id_and_nothing_a_client_wrote() {
     let capture = Capture::default();
     let section = TelemetrySection {
@@ -34,7 +38,7 @@ async fn the_line_names_the_template_and_the_server_id_and_nothing_a_client_wrot
             .layers,
     );
     let count = Arc::new(Count::default());
-    let log = RequestLog::new(&["_count".to_owned()]).with_recorder(count.clone());
+    let log = RequestLog::new(&["_count".to_owned()]).with_recorder(Arc::<Count>::clone(&count));
     let _default = tracing::subscriber::set_default(subscriber);
     let response = app(log)
         .oneshot(request())
@@ -154,7 +158,7 @@ fn a_route_namer_names_a_request_no_route_matched() {
     let count = Arc::new(Count::default());
     let named = RequestLog::default()
         .with_route_namer(Arc::new(Operations))
-        .with_recorder(count.clone());
+        .with_recorder(Arc::<Count>::clone(&count));
     let (status, lines) = json_lines(named.clone(), app, get_request("/v1/ehr/999911120"));
     assert_eq!(http::StatusCode::NOT_FOUND, status);
     assert_eq!(
@@ -180,6 +184,10 @@ fn a_route_namer_names_a_request_no_route_matched() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn the_layer_writes_the_line_the_middleware_writes() {
     let routes = || {
         Router::new()
@@ -211,7 +219,8 @@ fn the_layer_writes_the_line_the_middleware_writes() {
     };
     for uri in ["/fhir/Patient/7?_count=3&name=Qz7", "/broken", "/elsewhere"] {
         let count = Arc::new(Count::default());
-        let log = RequestLog::new(&["_count".to_owned()]).with_recorder(count.clone());
+        let log =
+            RequestLog::new(&["_count".to_owned()]).with_recorder(Arc::<Count>::clone(&count));
         let (status, expected) = json_lines(log.clone(), by_middleware, get_request(uri));
         let (got_status, got) = json_lines(log, by_layer, get_request(uri));
         assert_eq!(status, got_status, "{uri}");
@@ -224,6 +233,10 @@ fn the_layer_writes_the_line_the_middleware_writes() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn a_panic_inside_a_request_names_its_server_id_and_nothing_else_of_it() {
     let boom = || {
         Router::new().route(

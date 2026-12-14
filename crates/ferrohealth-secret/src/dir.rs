@@ -476,7 +476,6 @@ impl std::error::Error for SecretDirError {
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct SecretDirConfig {
     /// The directory, one file per secret: a Kubernetes Secret mounted as a
@@ -485,6 +484,43 @@ pub struct SecretDirConfig {
     /// Seconds between two reads of the directory.
     #[serde(default)]
     pub poll_seconds: PollSeconds,
+}
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for SecretDirConfig {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("SecretDirConfig")
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("ferrohealth_secret::dir::SecretDirConfig")
+    }
+
+    #[expect(clippy::disallowed_types, reason = "a JSON Schema is a JSON document")]
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut poll_seconds = generator.subschema_for::<PollSeconds>();
+        poll_seconds.insert(
+            "description".to_owned(),
+            "Seconds between two reads of the directory.".into(),
+        );
+        poll_seconds.insert(
+            "default".to_owned(),
+            PollSeconds::default().interval().as_secs().into(),
+        );
+        schemars::json_schema!({
+            "description": "The configuration of a secret directory, for a product's configuration file.",
+            "type": "object",
+            "properties": {
+                "dir": {
+                    "description": "The directory, one file per secret: a Kubernetes Secret mounted as a volume without `subPath`, or a bind mount.",
+                    "type": "string"
+                },
+                "poll_seconds": poll_seconds
+            },
+            "additionalProperties": false,
+            "required": ["dir"]
+        })
+    }
 }
 
 /// The seconds between two reads of a secret directory, at least one.

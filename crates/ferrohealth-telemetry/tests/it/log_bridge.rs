@@ -27,6 +27,10 @@ fn request_line(at: &str) {
 /// installed with the bridge, then the events and records the parent reads.
 #[test]
 #[ignore = "the child half of a_log_check_leaves_the_next_event_written, run in its own process"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test-run switch is an environment variable of the test runner, which is no configuration"
+)]
 fn log_bridge_child() {
     let Ok(filter) = std::env::var(CHILD) else {
         return;

@@ -58,8 +58,12 @@ impl Gated {
         Router::new().route(
             "/gated/{id}",
             get(move |Path(id): Path<usize>| {
-                let (gate, order, held, peak) =
-                    (gate.clone(), order.clone(), held.clone(), peak.clone());
+                let (gate, order, held, peak) = (
+                    Arc::clone(&gate),
+                    Arc::clone(&order),
+                    Arc::clone(&held),
+                    Arc::clone(&peak),
+                );
                 async move {
                     order.lock().expect("the order").push(id);
                     let now = held.fetch_add(1, Ordering::SeqCst) + 1;

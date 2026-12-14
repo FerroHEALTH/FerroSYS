@@ -9,6 +9,14 @@
 //! the name (`request_timeout_ms`), are refused at load naming their
 //! replacement.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::net::SocketAddr;
 use std::num::NonZeroUsize;
 

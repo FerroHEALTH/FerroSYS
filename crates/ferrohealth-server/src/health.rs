@@ -29,6 +29,10 @@ pub const SUMMARY: &str = "/health";
 pub const INFO: &str = "/health/info";
 
 /// What `GET /health/info` reads: the build facts and the product's own.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the info document's facts are a product's own JSON members"
+)]
 type Facts = dyn Fn() -> serde_json::Map<String, serde_json::Value> + Send + Sync;
 
 /// What the routes read: the indicators and the lifecycle.
@@ -66,6 +70,10 @@ impl Health {
     /// A fact named `product`, `version` or `build` is replaced by the build
     /// facts of the same name.
     #[must_use]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the info document's facts are a product's own JSON members"
+    )]
     pub fn with_info(
         mut self,
         build: BuildInfo,
@@ -139,6 +147,10 @@ async fn info(State(health): State<Health>) -> Response {
 }
 
 /// The `/health/info` document of `build` over the product's `facts`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the info document's facts are a product's own JSON members"
+)]
 fn info_document(
     build: &BuildInfo,
     mut facts: serde_json::Map<String, serde_json::Value>,
@@ -197,6 +209,10 @@ mod tests {
     use super::{Health, routes};
     use crate::build_info::BuildInfo;
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn info(health: Health) -> (StatusCode, serde_json::Value) {
         let response = routes(health)
             .oneshot(
@@ -215,6 +231,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn the_info_route_answers_the_build_and_the_product_facts() {
         let build = BuildInfo::new("ferrosys", "1.2.3")
             .with_commit("0123456789abcdef0123")
@@ -289,6 +309,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     async fn an_indicator_registered_once_reads_from_the_route_and_the_accessor() {
         let lifecycle = Lifecycle::default();
         lifecycle.booted();

@@ -9,6 +9,11 @@
 //! members could be stated twice would let the check read one value and a
 //! later reader another, so the repeat is refused, naming its pointer.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a received report is checked member by member as JSON under the envelope v2 rules"
+)]
+
 use std::cell::RefCell;
 use std::fmt;
 

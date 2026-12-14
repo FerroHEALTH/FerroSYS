@@ -362,11 +362,12 @@ impl RevocationCheck {
             .as_ref()
             .and_then(|(chain, _key)| chain.first().cloned());
         let provider = crate::tls::provider();
-        let webpki = WebPkiServerVerifier::builder_with_provider(Arc::new(store), provider.clone())
-            .build()
-            .map_err(RevocationSetupError::Verifier)?;
+        let webpki =
+            WebPkiServerVerifier::builder_with_provider(Arc::new(store), Arc::clone(&provider))
+                .build()
+                .map_err(RevocationSetupError::Verifier)?;
         let versions = crate::tls::protocol_versions(min_version);
-        let probe = ClientConfig::builder_with_provider(provider.clone())
+        let probe = ClientConfig::builder_with_provider(Arc::clone(&provider))
             .with_protocol_versions(versions)
             .map_err(RevocationSetupError::Tls)?
             .with_webpki_verifier(Arc::clone(&webpki));
@@ -690,6 +691,10 @@ impl Clearing {
 
 /// Clears `endpoints` with `check` after `first`, then every
 /// [`CLEAR_EVERY`], logging each endpoint a round does not clear.
+#[expect(
+    clippy::infinite_loop,
+    reason = "the revocation keeper runs until its task is dropped, and an async fn cannot return `!`"
+)]
 async fn keep(check: RevocationCheck, endpoints: Vec<Url>, within: Duration, first: Duration) {
     let mut wait = first;
     loop {

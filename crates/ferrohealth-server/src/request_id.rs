@@ -60,6 +60,10 @@ impl<'a> RequestIds<'a> {
 
 /// Returns a fresh server id.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a server id is non-key randomness, a random version 4 UUID"
+)]
 pub fn mint() -> String {
     uuid::Uuid::new_v4().to_string()
 }
@@ -122,6 +126,10 @@ pub(crate) fn mint_id(client_named: bool) -> RequestId {
 
 /// A fresh server id written into `buffer`, for a refusal that needs the id
 /// only while it writes its answer and allocates none for it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a server id is non-key randomness, a random version 4 UUID"
+)]
 pub(crate) fn mint_into(buffer: &mut [u8; uuid::fmt::Urn::LENGTH]) -> &str {
     uuid::Uuid::new_v4().hyphenated().encode_lower(buffer)
 }

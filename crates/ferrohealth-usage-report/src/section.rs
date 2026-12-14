@@ -4,6 +4,14 @@
 //! The `[usage_report]` section, and the CI detection read from the process
 //! environment.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::path::PathBuf;
 
 use ferrohealth_config::tls::TlsVersion;

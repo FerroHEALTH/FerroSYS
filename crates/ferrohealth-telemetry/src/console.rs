@@ -227,6 +227,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn json_writes_one_object_per_line_with_the_fields_flat() {
         let capture = Capture::default();
         let subscriber =
@@ -244,6 +248,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn json_leaves_a_span_s_fields_off_the_line_and_keeps_the_event_s() {
         let capture = Capture::default();
         let subscriber =

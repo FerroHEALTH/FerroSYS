@@ -13,6 +13,14 @@
 //! (RFC 7239 §6), ends the walk at the last address a trusted proxy vouched
 //! for. No specification governs the rest: our own design.
 
+#![cfg_attr(
+    feature = "schema",
+    expect(
+        clippy::disallowed_types,
+        reason = "the `schema` feature's schemars derive expands to serde_json::Map"
+    )
+)]
+
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 

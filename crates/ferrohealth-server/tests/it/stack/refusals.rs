@@ -26,6 +26,10 @@ use super::tracing_subscriber_shim::Capture;
 use super::{get_status, product, refusing, section, send, serving, waiting};
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn every_request_gets_one_line_and_a_404_names_no_route() {
     let capture = Capture::default();
     let subscriber = tracing_subscriber::fmt()
@@ -115,6 +119,10 @@ async fn a_panic_is_a_500_with_the_product_body_and_no_message_anywhere() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_default_panic_body_names_the_request_id() {
     let app = app(product(), serving(), &section(), StackPolicy::default());
     let (status, _, body) = get_status(app, "/ferrosys/boom").await;
@@ -147,6 +155,10 @@ async fn a_handler_past_the_timeout_is_answered_503() {
 }
 
 /// The `detail` of the RFC 9457 problem `body`, the reason the stack gave.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn detail(body: &str) -> String {
     let problem: serde_json::Value = serde_json::from_str(body).expect("a problem details body");
     problem["detail"].as_str().expect("a detail").to_owned()
@@ -242,6 +254,10 @@ async fn a_body_past_the_limit_is_answered_413() {
 }
 
 #[tokio::test(start_paused = true)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_timeout_is_written_with_the_product_refusal_body() {
     let app = app(product(), serving(), &section(), refusing());
     let (status, _, body) = get_status(app, "/ferrosys/slow").await;
@@ -259,6 +275,10 @@ async fn a_timeout_is_written_with_the_product_refusal_body() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_limit_and_the_bound_are_written_with_the_product_refusal_body() {
     let section = ServerSection {
         max_concurrent_requests: NonZeroUsize::MIN,
@@ -334,7 +354,8 @@ fn gated(
     Router::new().route(
         "/gated",
         get(move || {
-            let (release, held, peak) = (release.clone(), held.clone(), peak.clone());
+            let (release, held, peak) =
+                (Arc::clone(&release), Arc::clone(&held), Arc::clone(&peak));
             async move {
                 let now = held.fetch_add(1, Ordering::SeqCst) + 1;
                 peak.fetch_max(now, Ordering::SeqCst);
@@ -353,7 +374,7 @@ async fn with_the_defaults_overload_is_refused_and_what_is_held_stays_bounded() 
     let release = Arc::new(tokio::sync::Semaphore::new(0));
     let held = Arc::new(AtomicUsize::new(0));
     let peak = Arc::new(AtomicUsize::new(0));
-    let product = gated(release.clone(), held.clone(), peak.clone());
+    let product = gated(Arc::clone(&release), Arc::clone(&held), Arc::clone(&peak));
     let section = ServerSection::default();
     let bound = section.max_concurrent_requests.get();
     assert_eq!(256, bound, "the defaults bound the server");
@@ -488,6 +509,10 @@ async fn every_answer_the_stack_writes_echoes_the_request_id() {
 
 /// A policy whose bodies write both ids, the panic's as `500` and each
 /// refusal's with its status.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 fn naming_both_ids() -> StackPolicy {
     StackPolicy {
         panic_body: Arc::new(
@@ -511,6 +536,10 @@ fn naming_both_ids() -> StackPolicy {
 
 /// The ids the body named and the id the response echoed, for `GET uri`
 /// with the client id `client`.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn named_ids(
     app: Router,
     uri: &str,
@@ -591,6 +620,10 @@ async fn a_refusal_body_names_the_id_the_response_echoes_beside_the_server_s() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn a_panic_after_the_handler_waited_is_caught() {
     let app = app(waiting(), serving(), &section(), StackPolicy::default());
     let (status, _, body) = get_status(app, "/ferrosys/late-boom").await;
@@ -645,6 +678,10 @@ async fn the_client_address_reaches_the_handler_through_the_stack() {
 }
 
 #[tokio::test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test's fixtures and wire assertions are JSON"
+)]
 async fn the_line_names_the_id_the_response_echoes() {
     let capture = Capture::default();
     let subscriber = tracing_subscriber::fmt()

@@ -10,6 +10,11 @@
 //! a rename, so a reader never sees half a file. No specification governs
 //! the format: our own design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a saved report is read back and upgraded as JSON before it is decoded"
+)]
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -681,6 +686,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn a_schema_1_report_reads_with_its_one_calibration_as_a_list() {
         let mut report = fixture::report();
         report.calibration = vec![load_of(10, 10)];
