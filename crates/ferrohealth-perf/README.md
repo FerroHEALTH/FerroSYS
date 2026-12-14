@@ -70,7 +70,7 @@ socket is never asked. A host without `/proc` reports both as unavailable.
 ## Use
 
 ```sh
-cargo install ferrohealth-perf --version =0.32.0 --locked
+cargo install ferrohealth-perf --version =0.33.0 --locked
 ```
 
 Pin the version exactly, as every FerroHEALTH product does.
@@ -722,7 +722,7 @@ perf:
     # the job, written to $RUNNER_TEMP/postgres-tls/ca.crt.
     - name: Start PostgreSQL over verified TLS
       run: <start script, as .github/actions/postgres-tls/start.sh in FerroSYS>
-    - run: cargo install ferrohealth-perf --version =0.32.0 --locked
+    - run: cargo install ferrohealth-perf --version =0.33.0 --locked
     - run: cargo build --release --locked
     - name: Start the server
       run: |
