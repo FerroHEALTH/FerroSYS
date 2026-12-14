@@ -26,13 +26,18 @@ default = []
 # `schemars::JsonSchema` on `secret::Secret` and `secret_url::SecretUrl`, for
 # a product that generates its configuration reference from its types.
 schema = ["dep:schemars"]
+# `key_wrap`: data keys wrapped under a key-encryption key, with the local
+# AES-256 key wrap with padding (RFC 5649) over aws-lc-rs.
+key-wrap = ["dep:aws-lc-rs", "dep:zeroize"]
 
 [dependencies]
+aws-lc-rs = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 secrecy.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 url.workspace = true
+zeroize = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

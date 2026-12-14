@@ -1449,6 +1449,7 @@ dependencies = [
 name = "ferrohealth-secret"
 version = "0.2.2"
 dependencies = [
+ "aws-lc-rs",
  "schemars",
  "secrecy",
  "serde",
@@ -1457,6 +1458,7 @@ dependencies = [
  "thiserror",
  "toml",
  "url",
+ "zeroize",
 ]
 
 [[package]]

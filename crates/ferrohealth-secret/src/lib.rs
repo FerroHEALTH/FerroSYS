@@ -19,12 +19,17 @@
 //! - [`dir`] resolves a secret by a name learned at runtime from a directory
 //!   of secret files, such as a mounted Kubernetes Secret, and reads the
 //!   directory again when it changes.
+//! - `key_wrap`, behind the `key-wrap` feature, wraps data keys under a
+//!   key-encryption key the caller never holds, with a local AES-256 key
+//!   wrap with padding (RFC 5649).
 //!
 //! Every secret is held in a [`secrecy::SecretString`], which zeroes its
 //! memory on drop. No specification governs any of this: our own design.
 
 pub mod dir;
 pub mod file;
+#[cfg(feature = "key-wrap")]
+pub mod key_wrap;
 pub mod redacted;
 pub mod secret;
 pub mod secret_url;
