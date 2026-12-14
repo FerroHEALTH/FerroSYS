@@ -11,6 +11,7 @@ use axum::handler::Handler;
 use ferrohealth_telemetry::request_log::RequestLog;
 use opentelemetry::metrics::Meter;
 use tower::ServiceBuilder;
+use tower_http::CompressionLevel;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{NotForContentType, Predicate as _, SizeAbove};
 use tower_http::limit::RequestBodyLimitLayer;
@@ -287,12 +288,18 @@ fn wrap(
         routes.layer(
             outer
                 .layer(
-                    CompressionLayer::new().gzip(true).br(true).compress_when(
-                        SizeAbove::new(section.compression_min_size.bytes())
-                            .and(NotForContentType::GRPC)
-                            .and(NotForContentType::IMAGES)
-                            .and(NotForContentType::SSE),
-                    ),
+                    CompressionLayer::new()
+                        .gzip(true)
+                        .br(true)
+                        .quality(CompressionLevel::Precise(i32::from(
+                            section.compression_level.get(),
+                        )))
+                        .compress_when(
+                            SizeAbove::new(section.compression_min_size.bytes())
+                                .and(NotForContentType::GRPC)
+                                .and(NotForContentType::IMAGES)
+                                .and(NotForContentType::SSE),
+                        ),
                 )
                 .layer(InstanceLayer),
         )

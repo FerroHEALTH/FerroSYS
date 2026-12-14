@@ -80,7 +80,8 @@ runs the same stack, the same health routes and the same shutdown.
 - `section::ServerSection` is the `[server]` section, with the listener's
   TLS (mutual TLS, reload on `SIGHUP`, TLS 1.3 unless `min_version`
   lowers it to 1.2), the trusted proxies, the caller
-  rate, the response compression and the request decoding.
+  rate, the response compression with its level (`compression_level`, 1
+  to 9, 3 by default) and the request decoding.
 - `serve::run_with_tls` and `serve::Listener::with_reloadable_tls` serve
   a `tls::ReloadableTls` the product keeps and reloads from its own reload
   path; `tls::TlsKeys` (`tls_keys!("metrics.tls")`) names the table a
@@ -134,7 +135,7 @@ runs the same stack, the same health routes and the same shutdown.
 
 ```toml
 [dependencies]
-ferrohealth-server = "=0.16.7"
+ferrohealth-server = "=0.17.0"
 ```
 
 Start the telemetry with `telemetry::install` (feature `otlp`), which also

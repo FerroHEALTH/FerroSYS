@@ -10,6 +10,14 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
+### Changed
+
+- Breaking: `ferrohealth-server` is required at 0.17 (#655), another
+  compatibility line than 0.16, so a product that names its types beside
+  this crate moves to `ferrohealth-server` 0.17 with it.
+
 ## [0.9.1] - 2026-12-10
 
 ### Changed
@@ -184,7 +192,8 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
   reports, a refusal logged with the collector's status, and a daily report
   that does not arrive keeping its counts for the next try (#18).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.9.1...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.10.0...HEAD
+[0.10.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.9.1...ferrohealth-usage-report-v0.10.0
 [0.9.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.9.0...ferrohealth-usage-report-v0.9.1
 [0.9.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.8.0...ferrohealth-usage-report-v0.9.0
 [0.8.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-usage-report-v0.7.0...ferrohealth-usage-report-v0.8.0
