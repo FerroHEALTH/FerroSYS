@@ -83,7 +83,7 @@ lockfile alone decides the build:
 
 ```toml
 [dependencies]
-ferrohealth-secret = "=0.2.2"
+ferrohealth-secret = "=0.2.3"
 ferrohealth-config = "=0.5.3"
 ferrohealth-telemetry = { version = "=0.6.5", features = ["otlp", "prometheus", "axum"] }
 ferrohealth-health = { version = "=0.1.1", features = ["registry"] }
