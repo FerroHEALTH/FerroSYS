@@ -761,6 +761,47 @@ that is set.
 
 ## Wiring it into CI
 
+### A product's A/B gate
+
+A product's A/B gate is its plan, its arm command and one job that calls
+the reusable workflow of this repository, which installs the pinned tool,
+runs `gate` and uploads `target/perf/`:
+
+```yaml
+jobs:
+  perf:
+    permissions:
+      contents: read
+    uses: FerroHEALTH/FerroSYS/.github/workflows/perf-gate.yml@<sha>
+    with:
+      perf-version: 0.33.1
+      arm: scripts/perf/arm.sh
+      build: cd "$FERROHEALTH_PERF_DIR" && cargo build --release --locked
+      base-ref: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
+      contract: perf/plan.toml
+```
+
+The inputs are `perf-version` (required, the exact version), `arm`
+(required), `build`, `plan` (`perf/plan.toml` by default), `base-ref`
+(empty for the previous `v*` release), `contract` (one path a line),
+`pairs`, `runs-on` (`ubuntu-24.04` by default) and `timeout-minutes` (90 by
+default). The job checks out the full history and exits as `gate` does: 0
+for a pass, 1 for a breach and 2 for a run that cannot be judged. The arm
+command is the product's own:
+
+```sh
+#!/usr/bin/env bash
+# scripts/perf/arm.sh: serve one arm of the gate from $FERROHEALTH_PERF_DIR.
+set -euo pipefail
+port=$([ "$FERROHEALTH_PERF_ARM" = base ] && echo 18080 || echo 28080)
+"$FERROHEALTH_PERF_DIR/target/release/<server>" serve --port "$port" > "target/perf-gate/$FERROHEALTH_PERF_ARM.log" 2>&1 &
+pid=$!
+timeout 60 sh -c "until curl -fsS http://127.0.0.1:$port/health/ready; do sleep 1; done"
+printf 'URL=http://127.0.0.1:%s\nPID=%s\n' "$port" "$pid" > "$FERROHEALTH_PERF_VALUES"
+```
+
+### A run against a baseline
+
 ```yaml
 perf:
   runs-on: ubuntu-24.04
