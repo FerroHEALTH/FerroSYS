@@ -290,8 +290,9 @@ pub struct Request {
     /// its bearer token, if any, goes out under the `DPoP` scheme.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dpop_key_file: Option<PathBuf>,
-    /// The `private_key_jwt` client assertion signed fresh for every send of
-    /// this request and appended to its form body (RFC 7523 §2.2).
+    /// The client assertion signed fresh for every send of this request:
+    /// appended to its form body as a `private_key_jwt` (RFC 7523 §2.2), or
+    /// sent in the table's `header` under the `Bearer` scheme.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_assertion: Option<ClientAssertion>,
 }
@@ -320,6 +321,11 @@ pub struct ClientAssertion {
     /// (Client Authentication: Asymmetric) has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typ: Option<String>,
+    /// The header field the assertion is sent in as `Bearer <JWT>`, in place
+    /// of the form body: `authorization` for a CDS Hooks 2.0 service
+    /// (Trusting CDS Clients).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
 }
 
 /// The media type of the form body a client assertion is appended to.
@@ -530,16 +536,27 @@ impl Request {
             placeholders(body)?;
         }
         if let Some(assertion) = &self.client_assertion {
-            let form = self.headers.iter().any(|(name, value)| {
+            if let Some(header) = &assertion.header {
+                HeaderName::try_from(header.as_str())
+                    .map_err(|error| format!("client_assertion.header {header:?}: {error}"))?;
+                if self
+                    .headers
+                    .keys()
+                    .any(|name| name.eq_ignore_ascii_case(header))
+                {
+                    return Err(format!(
+                        "client_assertion.header {header:?} is also one of the request's headers"
+                    ));
+                }
+            } else if !self.headers.iter().any(|(name, value)| {
                 name.eq_ignore_ascii_case("content-type")
                     && value
                         .split(';')
                         .next()
                         .is_some_and(|media| media.trim().eq_ignore_ascii_case(FORM))
-            });
-            if !form {
+            }) {
                 return Err(format!(
-                    "client_assertion needs a content-type header of {FORM}, the body it is appended to"
+                    "client_assertion needs a content-type header of {FORM}, the body it is appended to, or a header to go in"
                 ));
             }
             if assertion.client_id.is_empty() {

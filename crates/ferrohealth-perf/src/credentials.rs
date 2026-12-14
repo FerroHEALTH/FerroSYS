@@ -111,6 +111,34 @@ struct Asserter {
     client_id: String,
     audience: Option<String>,
     typ: String,
+    header: Option<String>,
+}
+
+/// Where a fresh client assertion goes in its request.
+pub enum Assertion {
+    /// The form fields `client_assertion_type` and `client_assertion`,
+    /// joined by `&`, appended to the body (RFC 7523 §2.2).
+    Form(String),
+    /// A header field and its value, `Bearer` and the JWT (CDS Hooks 2.0,
+    /// Trusting CDS Clients).
+    Header {
+        /// The header field.
+        name: String,
+        /// `Bearer` and the JWT.
+        value: String,
+    },
+}
+
+impl std::fmt::Debug for Assertion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Form(_) => f.write_str("Form(..)"),
+            Self::Header { name, .. } => f
+                .debug_struct("Header")
+                .field("name", name)
+                .finish_non_exhaustive(),
+        }
+    }
 }
 
 impl Credentials {
@@ -223,17 +251,17 @@ impl Credentials {
 }
 
 impl Credentials {
-    /// The form fields of a fresh client assertion for request `index` of
-    /// the plan sent to `url` (RFC 7523 §2.2): `client_assertion_type` and
-    /// `client_assertion`, joined by `&`; `None` when the request names no
-    /// `client_assertion`. Each carries a new `jti` and `iat` now, and its
-    /// `aud` is the table's audience or `url` without query or fragment.
+    /// A fresh client assertion for request `index` of the plan sent to
+    /// `url`, placed in the table's `header` or else in the form fields of
+    /// RFC 7523 §2.2; `None` when the request names no `client_assertion`.
+    /// Each carries a new `jti` and `iat` now, and its `aud` is the table's
+    /// audience or `url` without query or fragment.
     ///
     /// # Errors
     ///
     /// [`CredentialError::Assertion`] when no `jti` could be drawn or the
     /// assertion cannot be signed.
-    pub fn assertion(&self, index: usize, url: &Url) -> Result<Option<String>, CredentialError> {
+    pub fn assertion(&self, index: usize, url: &Url) -> Result<Option<Assertion>, CredentialError> {
         let Some(asserter) = self.assertions.get(index).and_then(Option::as_ref) else {
             return Ok(None);
         };
@@ -249,11 +277,17 @@ impl Credentials {
             .map_err(|source| CredentialError::Assertion {
                 source: Box::new(source),
             })?;
+        if let Some(name) = &asserter.header {
+            return Ok(Some(Assertion::Header {
+                name: name.clone(),
+                value: format!("Bearer {jwt}"),
+            }));
+        }
         let fields = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("client_assertion_type", JWT_BEARER)
             .append_pair("client_assertion", &jwt)
             .finish();
-        Ok(Some(fields))
+        Ok(Some(Assertion::Form(fields)))
     }
 }
 
@@ -290,6 +324,7 @@ fn asserter(table: &ClientAssertion) -> Result<Asserter, CredentialError> {
             .typ
             .clone()
             .unwrap_or_else(|| String::from(ASSERTION_TYP)),
+        header: table.header.clone(),
     })
 }
 

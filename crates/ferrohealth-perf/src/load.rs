@@ -36,7 +36,7 @@ use tokio::task::JoinSet;
 use tokio::time::{timeout, timeout_at};
 use url::Url;
 
-use crate::credentials::Credentials;
+use crate::credentials::{Assertion, Credentials};
 use crate::histogram;
 use crate::mllp::{Message, MllpError, Sender};
 use crate::plan::{LoadSettings, Plan, Request};
@@ -315,14 +315,20 @@ impl Item {
                     None => ((**request).clone(), url.clone()),
                 };
                 // NOTE: RFC 7523 §3: an assertion is used once; it is signed before the intended instant, outside the timed window.
-                if let Some(fields) = credentials
+                match credentials
                     .assertion(*position, &url)
                     .map_err(LoadError::Proof)?
                 {
-                    request.body = Some(match request.body.take() {
-                        Some(body) if !body.is_empty() => format!("{body}&{fields}"),
-                        _ => fields,
-                    });
+                    Some(Assertion::Form(fields)) => {
+                        request.body = Some(match request.body.take() {
+                            Some(body) if !body.is_empty() => format!("{body}&{fields}"),
+                            _ => fields,
+                        });
+                    }
+                    Some(Assertion::Header { name, value }) => {
+                        request.headers.insert(name, value);
+                    }
+                    None => {}
                 }
                 // NOTE: RFC 9449 §4.2: a proof is fresh per request; it is signed before the intended instant, outside the timed window.
                 let proof = sign(credentials, *position, &request, &url)?;
