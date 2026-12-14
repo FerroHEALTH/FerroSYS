@@ -75,7 +75,7 @@ pub(super) enum Keys {
 impl Keys {
     fn generate(self) -> KeyPair {
         match self {
-            Self::Ecdsa => KeyPair::generate(),
+            Self::Ecdsa => KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256),
             Self::MlDsa => KeyPair::generate_for(&rcgen::PKCS_ML_DSA_65),
         }
         .expect("a key")
