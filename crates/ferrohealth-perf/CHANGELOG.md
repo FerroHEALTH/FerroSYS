@@ -21,6 +21,12 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   It stops both arms on every way out, `SIGINT` and `SIGTERM` included. The
   library form is `gate::run`, and `ab::arm::servers` builds an arm's
   instances for both `ab` and `gate`.
+- `.github/workflows/perf-gate.yml` in FerroSYS, the reusable workflow a
+  product calls to run `gate` with the version it pins: it checks out the
+  full history, installs the tool, runs the gate over the product's arm
+  and build commands and uploads `target/perf/` (#660). The README's
+  "A product's A/B gate" shows a product's job reduced to that call, its
+  plan and its arm command.
 
 ## [0.33.0] - 2026-12-14
 

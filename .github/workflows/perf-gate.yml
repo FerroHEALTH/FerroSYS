@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# The performance gate a FerroHEALTH product calls (#660): `ferrohealth-perf
+# gate` at the version the caller pins, around the caller's arm command,
+# with the report uploaded. The product keeps its plan and its arm command;
+# the mechanics live here once. No specification governs this: our own
+# design.
+#
+#   jobs:
+#     perf:
+#       uses: FerroHEALTH/FerroSYS/.github/workflows/perf-gate.yml@<sha>
+#       with:
+#         perf-version: 0.33.1
+#         arm: scripts/perf/arm.sh
+#         build: cd "$FERROHEALTH_PERF_DIR" && cargo build --release --locked
+#         base-ref: origin/main
+#         contract: perf/plan.toml
+name: Perf gate
+
+on:
+  workflow_call:
+    inputs:
+      perf-version:
+        description: The exact ferrohealth-perf version to install.
+        required: true
+        type: string
+      arm:
+        description: The command that prepares and serves one arm (`gate --arm`).
+        required: true
+        type: string
+      build:
+        description: The command that builds one arm in its tree (`gate --build`); empty for none.
+        required: false
+        type: string
+        default: ""
+      plan:
+        description: The plan file.
+        required: false
+        type: string
+        default: perf/plan.toml
+      base-ref:
+        description: The ref whose merge base with HEAD is the base; empty for the previous `v*` release.
+        required: false
+        type: string
+        default: ""
+      contract:
+        description: The paths the base must carry, one a line.
+        required: false
+        type: string
+        default: ""
+      pairs:
+        description: The pairs of load phases, an even count of at least two; empty for the tool's default.
+        required: false
+        type: string
+        default: ""
+      runs-on:
+        description: The runner label the gate measures on.
+        required: false
+        type: string
+        default: ubuntu-24.04
+      timeout-minutes:
+        description: The bound of the whole job.
+        required: false
+        type: number
+        default: 90
+
+permissions: {}
+
+jobs:
+  gate:
+    name: perf gate
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The base is resolved from the history, and a shallow clone is refused.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install ferrohealth-perf
+        env:
+          PERF_VERSION: ${{ inputs.perf-version }}
+        run: cargo install ferrohealth-perf --version "=$PERF_VERSION" --locked
+      - name: Run the gate
+        env:
+          PERF_ARM: ${{ inputs.arm }}
+          PERF_BUILD: ${{ inputs.build }}
+          PERF_PLAN: ${{ inputs.plan }}
+          PERF_BASE_REF: ${{ inputs.base-ref }}
+          PERF_CONTRACT: ${{ inputs.contract }}
+          PERF_PAIRS: ${{ inputs.pairs }}
+        run: |
+          args=(gate --plan "$PERF_PLAN" --arm "$PERF_ARM" --summary target/perf/summary.md)
+          if [[ -n "$PERF_BUILD" ]]; then args+=(--build "$PERF_BUILD"); fi
+          if [[ -n "$PERF_BASE_REF" ]]; then args+=(--base-ref "$PERF_BASE_REF"); fi
+          if [[ -n "$PERF_PAIRS" ]]; then args+=(--pairs "$PERF_PAIRS"); fi
+          while IFS= read -r path; do
+            if [[ -n "$path" ]]; then args+=(--contract "$path"); fi
+          done <<< "$PERF_CONTRACT"
+          mkdir -p target/perf
+          ferrohealth-perf "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: perf-report
+          # The reports only: an arm's values file may hold a database URL.
+          path: target/perf/
+          if-no-files-found: warn

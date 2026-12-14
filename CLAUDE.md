@@ -129,8 +129,10 @@ milestone set and its crates.io name reserved, which needs the owner.
   release lane (`release.yml` with the reusable `release-crate.yml`, and the
   manual `publish-crates.yml`, both under the `crates-io` environment),
   `ratchet-tighten.yml`, which lowers the ratchet baselines on `main` once a
-  day through one branch a maintainer opens as a pull request, the PR
-  template and the bug, feature and task forms.
+  day through one branch a maintainer opens as a pull request,
+  `perf-gate.yml`, the reusable workflow a product calls to run
+  `ferrohealth-perf gate` around its arm command (#660), the PR template
+  and the bug, feature and task forms.
 - `.claude/rules/issue-workflow.md`: the tracker loop, the issue title rule and
   the label model.
 - `.claude/rules/rust-style.md`: code is written once, the 800-line file
