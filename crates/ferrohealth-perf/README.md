@@ -600,6 +600,56 @@ pairs of a 60-second window with a 10-second warm-up add about six minutes
 to the idle phase. Both servers are under load at once, so the runner
 carries twice the plan's rate during a pair.
 
+### The whole gate around an arm command
+
+`gate` runs the steps every product would otherwise write around `ab`.
+The product keeps only its plan and one arm command, the script that
+prepares and serves one arm:
+
+```sh
+ferrohealth-perf gate --plan perf/plan.toml \
+  --base-ref origin/main --contract perf/plan.toml \
+  --build 'cd "$FERROHEALTH_PERF_DIR" && cargo build --release --locked' \
+  --arm scripts/perf/arm.sh
+```
+
+1. **Base:** with `--base-dir`, the base's tree is that directory.
+   Otherwise the gate resolves the base as `base` does (`--base-ref`,
+   `--contract`, [Wiring it into CI](#wiring-it-into-ci)) and extracts that
+   commit with `git archive` into `--work-dir` (`target/perf-gate` by
+   default). The head's tree is `--head-dir`, the checkout by default.
+2. **Build:** `--build`, if given, runs once per tree, the base first.
+3. **Start:** `--arm` runs once per arm. It starts the arm's server and
+   what the server needs, waits until the server takes load, writes the
+   values file and exits 0, leaving the server running.
+4. **Run:** the gate reads both values files and runs `ab` over the two
+   arms with their values. It prints the summary and the report as `ab`
+   does, and exits with its code.
+5. **Stop:** both arms are stopped on every way out: a verdict, a refused
+   plan, a failed or timed-out command, an unreadable values file, and
+   `SIGINT` or `SIGTERM`. An arm whose command failed after it wrote its
+   values file is stopped too.
+
+Each command runs under `sh -c` in the gate's working directory, with
+`FERROHEALTH_PERF_ARM` (`base` or `head`) and `FERROHEALTH_PERF_DIR` (the
+arm's tree) set; the arm command also gets `FERROHEALTH_PERF_VALUES`, the
+file it writes. A command that runs past `--command-secs` (1800 by default)
+is killed and ends the gate with exit 2. The values file holds one
+`KEY=VALUE` a line. A blank line or one starting with `#` is skipped, and
+an unknown key refuses the file:
+
+| Key | Holds |
+|---|---|
+| `URL` | the base URL of an instance, once per instance |
+| `PID` or `CGROUP` | each instance's process id or cgroup v2 directory |
+| `DATABASE_URL` | each instance's database, or none |
+| `MLLP_ADDRESS` | each instance's MLLP listener, or none |
+| `VAR` | a plan value, `NAME=VALUE` or `N:NAME=VALUE`, as `--base-var` takes it |
+| `STOP` | a command that stops the arm, run under `sh -c` |
+
+With no `STOP` line, the gate sends `SIGTERM` to each `PID`. A process
+still running 30 seconds later gets `SIGKILL`, and the gate then exits 2.
+
 ## The baseline, `perf/baseline.toml`
 
 Shared CI runners mix host shapes: on GitHub's hosted ubuntu runners the

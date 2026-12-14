@@ -13,6 +13,7 @@ mod base;
 mod bindings;
 mod cli;
 mod database_tls;
+mod gate;
 mod load;
 mod mllp;
 mod plant;

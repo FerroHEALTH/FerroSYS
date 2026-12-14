@@ -22,10 +22,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use ferrohealth_perf::ab::instances::Instances;
-use ferrohealth_perf::ab::{AbOptions, AbReport, ArmValues, DEFAULT_PAIRS, Server};
+use ferrohealth_perf::ab::arm::{ArmError, ArmFlags, servers};
+use ferrohealth_perf::ab::{AbOptions, AbReport, ArmValues, DEFAULT_PAIRS};
 use ferrohealth_perf::baseline::Baselines;
 use ferrohealth_perf::compare::judge_file;
+use ferrohealth_perf::gate::{BaseTree, GateOptions};
 use ferrohealth_perf::plan::Plan;
 use ferrohealth_perf::process::{Target, container_cgroup};
 use ferrohealth_perf::report::{Report, ReportError};
@@ -62,6 +63,67 @@ enum Command {
     /// Prints the commit an A/B run's base arm is built from, then why;
     /// contacts no server.
     Base(BaseArgs),
+    /// Runs a whole A/B gate around the product's arm command: resolves
+    /// and extracts the base, builds and starts both arms, runs `ab` over
+    /// them and stops both on every exit.
+    Gate(GateArgs),
+}
+
+#[derive(Debug, Args)]
+struct GateArgs {
+    /// The plan: limits, load, tolerances and request set.
+    #[arg(long, value_name = "PATH", default_value = "perf/plan.toml")]
+    plan: PathBuf,
+    /// The command that prepares and serves one arm, run under `sh -c` with
+    /// `FERROHEALTH_PERF_ARM`, `FERROHEALTH_PERF_DIR` and
+    /// `FERROHEALTH_PERF_VALUES` set; it writes the values file and exits 0
+    /// once the arm takes load.
+    #[arg(long, value_name = "COMMAND")]
+    arm: String,
+    /// The command that builds one arm, run under `sh -c` in each tree's
+    /// turn with `FERROHEALTH_PERF_ARM` and `FERROHEALTH_PERF_DIR` set.
+    #[arg(long, value_name = "COMMAND")]
+    build: Option<String>,
+    /// The base's tree, prepared by the caller; with none, the base is
+    /// resolved as `base` does and extracted under `--work-dir`.
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["base_ref", "contract"])]
+    base_dir: Option<PathBuf>,
+    /// The ref whose merge base with HEAD is the base; with none, the
+    /// previous `v*` release.
+    #[arg(long, value_name = "REF")]
+    base_ref: Option<String>,
+    /// A path the resolved base must carry.
+    #[arg(long, value_name = "PATH")]
+    contract: Vec<PathBuf>,
+    /// The head's tree.
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    head_dir: PathBuf,
+    /// Where the values files and the extracted base go.
+    #[arg(long, value_name = "DIR", default_value = "target/perf-gate")]
+    work_dir: PathBuf,
+    /// How long one build or arm command may run, in seconds.
+    #[arg(long, value_name = "SECONDS", default_value_t = 1800)]
+    command_secs: u64,
+    #[command(flatten)]
+    run: AbRun,
+}
+
+/// What an A/B run is given beyond its arms, shared by `ab` and `gate`.
+#[derive(Debug, Args)]
+struct AbRun {
+    /// Where the cgroup v2 hierarchy is mounted.
+    #[arg(long, value_name = "DIR", default_value = "/sys/fs/cgroup")]
+    cgroup_root: PathBuf,
+    /// The pairs of load phases, one per server each, in alternating order:
+    /// an even count of at least two.
+    #[arg(long, value_name = "N", default_value_t = DEFAULT_PAIRS, value_parser = even_pairs)]
+    pairs: u32,
+    /// The directory the JSON reports are written to.
+    #[arg(long, value_name = "DIR", default_value = "target/perf")]
+    out_dir: PathBuf,
+    /// A file the Markdown summary is also written to.
+    #[arg(long, value_name = "PATH")]
+    summary: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -212,13 +274,6 @@ struct AbArgs {
     /// per instance.
     #[arg(long, value_name = "HOST:PORT")]
     head_mllp_address: Vec<String>,
-    /// Where the cgroup v2 hierarchy is mounted.
-    #[arg(long, value_name = "DIR", default_value = "/sys/fs/cgroup")]
-    cgroup_root: PathBuf,
-    /// The pairs of load phases, one per server each, in alternating order:
-    /// an even count of at least two.
-    #[arg(long, value_name = "N", default_value_t = DEFAULT_PAIRS, value_parser = even_pairs)]
-    pairs: u32,
     /// A value of the base's plan, `NAME=VALUE`, filling each `@NAME@` of
     /// its request paths, header values, bodies and message files on every
     /// instance, or `N:NAME=VALUE` on instance `N` alone, from 1; repeat it
@@ -228,12 +283,8 @@ struct AbArgs {
     /// A value of the head's plan, as `--base-var` is of the base's.
     #[arg(long = "head-var", value_name = "NAME=VALUE")]
     head_vars: Vec<String>,
-    /// The directory the JSON reports are written to.
-    #[arg(long, value_name = "DIR", default_value = "target/perf")]
-    out_dir: PathBuf,
-    /// A file the Markdown summary is also written to.
-    #[arg(long, value_name = "PATH")]
-    summary: Option<PathBuf>,
+    #[command(flatten)]
+    run: AbRun,
 }
 
 #[derive(Debug, Args)]
@@ -286,7 +337,37 @@ fn dispatch(command: Command) -> Result<u8, Box<dyn Error>> {
         Command::Compare(args) => compare_command(&args),
         Command::Merge(args) => merge_command(&args),
         Command::Base(args) => base_command(&args),
+        Command::Gate(args) => gate_command(args),
     }
+}
+
+fn gate_command(args: GateArgs) -> Result<u8, Box<dyn Error>> {
+    let base = match args.base_dir {
+        Some(dir) => BaseTree::Dir(dir),
+        None => BaseTree::Resolve {
+            reference: args.base_ref,
+            contract: args.contract,
+        },
+    };
+    let options = GateOptions {
+        plan: args.plan,
+        arm: args.arm,
+        build: args.build,
+        base,
+        head_dir: args.head_dir,
+        work_dir: args.work_dir,
+        command_within: std::time::Duration::from_secs(args.command_secs),
+        cgroup_root: args.run.cgroup_root,
+        pairs: args.run.pairs,
+        out_dir: args.run.out_dir,
+    };
+    let result = runtime()?.block_on(ferrohealth_perf::gate::run(&options))?;
+    if let Some(base) = &result.base {
+        println!("base: {}, {}", base.commit, base.reason);
+    }
+    publish(&result.ab.summary, args.run.summary.as_deref())?;
+    println!("report: {}", result.ab.report_path.display());
+    Ok(result.ab.verdict.outcome.code())
 }
 
 fn base_command(args: &BaseArgs) -> Result<u8, Box<dyn Error>> {
@@ -364,28 +445,38 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
 fn ab_command(args: AbArgs) -> Result<u8, Box<dyn Error>> {
     let base = servers(
         "base",
-        Arm {
+        ArmFlags {
             urls: args.base_url,
             pids: args.base_pid,
             cgroups: args.base_cgroup,
             containers: args.base_container,
-            databases: args.base_database_url,
+            databases: args
+                .base_database_url
+                .into_iter()
+                .map(SecretUrl::new)
+                .collect(),
             mllp: args.base_mllp_address,
         },
-        &args.cgroup_root,
-    )?;
+        &args.run.cgroup_root,
+    )
+    .map_err(flag_error)?;
     let head = servers(
         "head",
-        Arm {
+        ArmFlags {
             urls: args.head_url,
             pids: args.head_pid,
             cgroups: args.head_cgroup,
             containers: args.head_container,
-            databases: args.head_database_url,
+            databases: args
+                .head_database_url
+                .into_iter()
+                .map(SecretUrl::new)
+                .collect(),
             mllp: args.head_mllp_address,
         },
-        &args.cgroup_root,
-    )?;
+        &args.run.cgroup_root,
+    )
+    .map_err(flag_error)?;
     let values = ArmValues {
         base: Values::per_instance(&args.base_vars, base.count())
             .map_err(|e| format!("--base-var: {e}"))?,
@@ -396,68 +487,27 @@ fn ab_command(args: AbArgs) -> Result<u8, Box<dyn Error>> {
         plan: Plan::read(&args.plan)?,
         base,
         head,
-        pairs: args.pairs,
-        out_dir: args.out_dir,
+        pairs: args.run.pairs,
+        out_dir: args.run.out_dir,
     };
     let result = runtime()?.block_on(ferrohealth_perf::ab::run_with(&options, &values))?;
-    publish(&result.summary, args.summary.as_deref())?;
+    publish(&result.summary, args.run.summary.as_deref())?;
     println!("report: {}", result.report_path.display());
     Ok(result.verdict.outcome.code())
 }
 
-/// The flags that name one arm's instances.
-struct Arm {
-    urls: Vec<String>,
-    pids: Vec<u32>,
-    cgroups: Vec<PathBuf>,
-    containers: Vec<String>,
-    databases: Vec<String>,
-    mllp: Vec<String>,
-}
-
-/// The instances of the arm `name`: one per URL, each with the process,
-/// cgroup or container in the same place, and a database and an MLLP
-/// listener when every instance has one.
-fn servers(name: &str, arm: Arm, cgroup_root: &Path) -> Result<Instances<Server>, Box<dyn Error>> {
-    let count = arm.urls.len();
-    let each = |given: usize, flag: &str, optional: bool| {
-        if given == count || (optional && given == 0) {
-            Ok(())
-        } else {
-            Err(format!(
-                "--{name}-url names {count} instance(s) but --{name}-{flag} {given}"
-            ))
-        }
-    };
-    let targets: Vec<Target> = if !arm.pids.is_empty() {
-        each(arm.pids.len(), "pid", false)?;
-        arm.pids.into_iter().map(Target::Pid).collect()
-    } else if !arm.cgroups.is_empty() {
-        each(arm.cgroups.len(), "cgroup", false)?;
-        arm.cgroups.into_iter().map(Target::Cgroup).collect()
-    } else {
-        each(arm.containers.len(), "container", false)?;
-        arm.containers
-            .iter()
-            .map(|id| container_cgroup(cgroup_root, id).map(Target::Cgroup))
-            .collect::<Result<_, _>>()?
-    };
-    each(arm.databases.len(), "database-url", true)?;
-    each(arm.mllp.len(), "mllp-address", true)?;
-    let mut databases = arm.databases.into_iter().map(SecretUrl::new);
-    let mut mllp = arm.mllp.into_iter();
-    let built = arm
-        .urls
-        .into_iter()
-        .zip(targets)
-        .map(|(url, target)| Server {
-            target,
-            url: SecretUrl::new(url),
-            database_url: databases.next(),
-            mllp_address: mllp.next(),
-        })
-        .collect();
-    Instances::from_vec(built).ok_or_else(|| format!("--{name}-url names no instance").into())
+/// An arm error of `ab`, naming the flags.
+fn flag_error(error: ArmError) -> Box<dyn Error> {
+    match error {
+        ArmError::Count {
+            arm,
+            what,
+            count,
+            given,
+        } => format!("--{arm}-url names {count} instance(s) but --{arm}-{what} {given}").into(),
+        ArmError::Empty(arm) => format!("--{arm}-url names no instance").into(),
+        other @ ArmError::Container { .. } => other.into(),
+    }
 }
 
 fn compare_command(args: &CompareArgs) -> Result<u8, Box<dyn Error>> {
