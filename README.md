@@ -87,15 +87,15 @@ ferrohealth-secret = "=0.2.2"
 ferrohealth-config = "=0.5.3"
 ferrohealth-telemetry = { version = "=0.6.5", features = ["otlp", "prometheus", "axum"] }
 ferrohealth-health = { version = "=0.1.1", features = ["registry"] }
-ferrohealth-server = { version = "=0.16.7", features = ["otlp"] }
-ferrohealth-usage-report = { version = "=0.9.1", features = ["telemetry"] }
+ferrohealth-server = { version = "=0.17.0", features = ["otlp"] }
+ferrohealth-usage-report = { version = "=0.10.0", features = ["telemetry"] }
 ferrohealth-openpgp-pq = { version = "=0.1.0", default-features = false }
 ```
 
 The performance gate is a binary:
 
 ```sh
-cargo install ferrohealth-perf --version =0.31.0 --locked
+cargo install ferrohealth-perf --version =0.32.0 --locked
 ```
 
 So is the Stateless OpenPGP command line, `ferrohealth-sop`:

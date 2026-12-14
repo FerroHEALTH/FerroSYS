@@ -9,7 +9,7 @@ use ferrohealth_config::error::ConfigError;
 use ferrohealth_config::loader::Loader;
 use ferrohealth_config::units::{ByteSize, Duration};
 
-use super::{BasePath, ServerSection};
+use super::{BasePath, CompressionLevel, ServerSection};
 
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -122,6 +122,26 @@ fn request_decompression_is_off_by_default_and_reads_its_key() {
     assert!(!ServerSection::default().request_decompression);
     let section = load("[server]\nrequest_decompression = true\n").expect("the key loads");
     assert!(section.request_decompression);
+}
+
+#[test]
+fn the_compression_level_is_3_by_default_and_reads_1_to_9() {
+    assert_eq!(3, ServerSection::default().compression_level.get());
+    assert_eq!(
+        CompressionLevel::default(),
+        load("").expect("an empty file loads").compression_level
+    );
+    for level in 1..=9_u8 {
+        let section = load(&format!("[server]\ncompression_level = {level}\n")).expect("loads");
+        assert_eq!(level, section.compression_level.get());
+    }
+    for text in ["0", "10", "\"fast\""] {
+        let error = load(&format!("[server]\ncompression_level = {text}\n"))
+            .expect_err("the level is refused");
+        assert!(error.to_string().contains("compression_level"), "{error}");
+    }
+    let rendered = toml::to_string(&ServerSection::default()).expect("the rendering");
+    assert!(rendered.contains("compression_level = 3"), "{rendered}");
 }
 
 #[test]
@@ -299,6 +319,7 @@ fn the_schema_names_the_keys_of_0_7_and_none_of_0_6() {
         "body_limit",
         "retry_after",
         "compression_min_size",
+        "compression_level",
         "tls",
     ] {
         assert!(properties.contains_key(key), "{key} in {schema}");

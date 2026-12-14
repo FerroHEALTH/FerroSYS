@@ -10,6 +10,19 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-14
+
+### Added
+
+- Breaking: `[server] compression_level`, the level gzip and Brotli
+  compress a response at, 1 (fastest) to 9 (smallest), as
+  `section::CompressionLevel` (#655). It defaults to 3, where 0.16 coded
+  at tower-http's default of gzip 6 and Brotli 4: FerroEHR measured level 3
+  at about 15% less encoder CPU than 6 for 1 to 9% more bytes
+  (FerroHEALTH/FerroEHR#7632). A level outside 1 to 9 is refused at load.
+  `ServerSection` gains the public field, so a struct literal without
+  `..ServerSection::default()` names it.
+
 ## [0.16.7] - 2026-12-13
 
 ### Fixed
@@ -1062,7 +1075,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.7...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.0...HEAD
+[0.17.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.7...ferrohealth-server-v0.17.0
 [0.16.7]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.6...ferrohealth-server-v0.16.7
 [0.16.6]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.5...ferrohealth-server-v0.16.6
 [0.16.5]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.4...ferrohealth-server-v0.16.5

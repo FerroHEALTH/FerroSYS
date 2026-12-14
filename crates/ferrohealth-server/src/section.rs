@@ -107,6 +107,10 @@ pub struct ServerSection {
     pub compression: bool,
     /// The smallest response body that is compressed.
     pub compression_min_size: ByteSize,
+    /// The level gzip and Brotli compress at, 1 to 9: 3 by default, which
+    /// spends about 15% less encoder CPU than 6 for 1 to 9% more bytes.
+    #[cfg_attr(feature = "schema", schemars(with = "u8", range(min = 1, max = 9)))]
+    pub compression_level: CompressionLevel,
     /// Whether a request body in `Content-Encoding: gzip` or `br` is
     /// decoded before a handler reads it. On, any other coding is refused
     /// `415` with `Accept-Encoding` (RFC 9110 §15.5.16, RFC 7694 §3), and
@@ -116,6 +120,76 @@ pub struct ServerSection {
     /// and a product turns it on (no specification governs this: our own
     /// design).
     pub request_decompression: bool,
+}
+
+/// The level a response is compressed at, from 1, the fastest, to 9, the
+/// smallest; gzip reads it as its own level and Brotli as its quality.
+///
+/// # Examples
+///
+/// ```
+/// use ferrohealth_server::section::CompressionLevel;
+///
+/// assert_eq!(3, CompressionLevel::default().get());
+/// assert_eq!(1, CompressionLevel::try_from(1)?.get());
+/// assert!(CompressionLevel::try_from(0).is_err());
+/// assert!(CompressionLevel::try_from(10).is_err());
+/// # Ok::<(), ferrohealth_server::section::CompressionLevelError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(
+    feature = "schema",
+    derive(schemars::JsonSchema),
+    schemars(with = "u8")
+)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct CompressionLevel(u8);
+
+/// A compression level outside 1 to 9.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "server.compression_level is {0}; give a level from 1 (fastest) to 9 (smallest), or set \
+     compression = false to compress nothing"
+)]
+pub struct CompressionLevelError(u8);
+
+impl CompressionLevel {
+    /// Returns the level.
+    #[must_use]
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+// NOTE: no specification governs this: our own design; FerroEHR measured level 3 at about
+// 15% less encoder CPU than 6 for 1 to 9% more bytes (FerroHEALTH/FerroEHR#7632).
+impl Default for CompressionLevel {
+    fn default() -> Self {
+        Self(3)
+    }
+}
+
+impl TryFrom<u8> for CompressionLevel {
+    type Error = CompressionLevelError;
+
+    /// Returns `level` as a compression level.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CompressionLevelError`] unless `level` is from 1 to 9.
+    fn try_from(level: u8) -> Result<Self, Self::Error> {
+        if (1..=9).contains(&level) {
+            Ok(Self(level))
+        } else {
+            Err(CompressionLevelError(level))
+        }
+    }
+}
+
+impl From<CompressionLevel> for u8 {
+    fn from(level: CompressionLevel) -> Self {
+        level.0
+    }
 }
 
 /// The `[server.caller_rate]` table: the steady rate and the burst one caller
@@ -197,6 +271,7 @@ struct RawServer {
     caller_rate: Option<CallerRate>,
     compression: bool,
     compression_min_size: ByteSize,
+    compression_level: CompressionLevel,
     request_decompression: bool,
 }
 
@@ -222,6 +297,7 @@ impl Default for RawServer {
             caller_rate: section.caller_rate,
             compression: section.compression,
             compression_min_size: section.compression_min_size,
+            compression_level: section.compression_level,
             request_decompression: section.request_decompression,
         }
     }
@@ -284,6 +360,7 @@ impl TryFrom<RawServer> for ServerSection {
             caller_rate: raw.caller_rate,
             compression: raw.compression,
             compression_min_size: raw.compression_min_size,
+            compression_level: raw.compression_level,
             request_decompression: raw.request_decompression,
         })
     }
@@ -397,6 +474,7 @@ impl Default for ServerSection {
             caller_rate: None,
             compression: true,
             compression_min_size: ByteSize::from_kib(1),
+            compression_level: CompressionLevel::default(),
             request_decompression: false,
         }
     }

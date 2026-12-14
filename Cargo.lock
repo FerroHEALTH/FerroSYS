@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-perf"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-server"
-version = "0.16.7"
+version = "0.17.0"
 dependencies = [
  "allocation-counter",
  "aws-lc-rs",
@@ -1579,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-usage-report"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "axum",
  "ferrohealth-config 0.5.3",
