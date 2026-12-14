@@ -10,6 +10,18 @@ released by the tag `ferrohealth-secret-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `key_wrap`, behind the new `key-wrap` feature: data keys wrapped under a
+  key-encryption key the caller never holds (#622). The `KeyWrap` trait
+  wraps, unwraps and rewraps a `DataKey`, which is zeroed on drop and
+  renders as `***`, into a `Wrapped` naming its key id and version.
+  `LocalKeyWrap` holds the versions of one AES-256 key, given as bytes or
+  as 64 hex digits from a `_file` secret. It wraps with AES key wrap with
+  padding (RFC 5649) through `aws-lc-rs`, under the newest version, and
+  unwraps under any version it holds. `KeyWrapError` names keys and
+  versions and never key material.
+
 ### Changed
 
 - The JSON Schema of `dir::SecretDirConfig` under the `schema` feature is

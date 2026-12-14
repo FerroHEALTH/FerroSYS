@@ -25,6 +25,9 @@ of the type, so a secret or a patient value cannot reach a log line, a
   a database row that names its HMAC key or client certificate, from a
   directory with one file per secret, and reads the directory again when it
   changes (see below).
+- Feature `key-wrap` adds `key_wrap`: a product keeps each data key only
+  wrapped and asks a `KeyWrap` to wrap, unwrap and rewrap it, so it never
+  holds the key-encryption key in its own code (see below).
 - Feature `schema` implements `schemars::JsonSchema` for `Secret` and
   `SecretUrl`, for a product that generates its configuration reference.
   Each schema is a string whose description names the `<key>_file` form and
@@ -87,6 +90,34 @@ and `poll_seconds` keys for a product's configuration file.
 - **Compose:** bind-mount a directory. Replace a secret by writing a new
   file beside it and renaming it over the old one; a rename is atomic, and
   a write in place can be read half done.
+
+## Wrapped data keys
+
+```rust,ignore
+use ferrohealth_secret::key_wrap::{DataKey, KeyWrap, LocalKeyWrap};
+
+fn keys(v1: &str, v2: &str) -> Result<(), ferrohealth_secret::key_wrap::KeyWrapError> {
+    // Each version of the key-encryption key as 64 hex digits, from a `_file` secret.
+    let kek = LocalKeyWrap::new("pseudonym-kek")
+        .with_hex_version(1, v1)?
+        .with_hex_version(2, v2)?;
+    let wrapped = kek.wrap(&DataKey::new(vec![0x2a; 32]))?; // stored: key id, version 2, bytes
+    let key = kek.unwrap(&wrapped)?;
+    let moved = kek.rewrap(&wrapped)?; // under the newest version, the key never leaving
+    Ok(())
+}
+```
+
+`LocalKeyWrap` holds the versions of one AES-256 key-encryption key and
+wraps with AES key wrap with padding (RFC 5649), checked against the NIST
+SP 800-38F KWP-AE and KWP-AD vectors for AES-256. The newest version wraps,
+and every version it holds unwraps, so a rotation adds a version and
+rewraps the stored keys at leisure. A `Wrapped` names its key id and
+version; one that names another key or a version the adapter lacks, or
+whose bytes fail the integrity check, is refused. `DataKey` is zeroed on
+drop and its `Debug` shows `***`, and no error names key material. A key
+management service is a second `KeyWrap` implementation, added when a
+deployment needs one.
 
 ## Licence
 

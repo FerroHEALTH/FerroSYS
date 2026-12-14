@@ -9,5 +9,7 @@
 
 #[cfg(unix)]
 mod dir;
+#[cfg(feature = "key-wrap")]
+mod key_wrap;
 #[cfg(feature = "schema")]
 mod schema;
