@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! Plan values: an upper-case name between at signs, `@READ_ID@`, in a
-//! request's path, header value or body, or in an HL7 v2 message file,
-//! filled per run.
+//! request's path, header value or body, in an HL7 v2 message file, or in
+//! the path of a `file` variable's data file, filled per run.
 //!
 //! An A/B run fills each arm's copy of the plan with that arm's values,
 //! because a product whose seeded data gets a server-assigned id cannot
@@ -16,12 +16,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::plan::{Plan, PlanError};
+use crate::template::Var;
 
 /// The values one run fills its plan with, by name.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,16 +191,19 @@ impl Values {
         Ok(String::from_utf8_lossy(&filled).into_owned())
     }
 
-    /// `plan` with every placeholder of its requests filled, after checking
-    /// that every placeholder of its requests and message files has a value
-    /// and every value fills one. The message files themselves are filled
-    /// when they are read for sending ([`crate::load::Endpoints::filled`]).
+    /// `plan` with every placeholder of its requests and of the paths of
+    /// its `file` variables filled, after checking that every placeholder of
+    /// its requests, message files and data paths has a value and every
+    /// value fills one. The message files themselves are filled when they
+    /// are read for sending ([`crate::load::Endpoints::filled`]); a data
+    /// file whose path was filled is read and checked here.
     ///
     /// # Errors
     ///
     /// [`ValuesError::Missing`], [`ValuesError::Unused`],
     /// [`ValuesError::Read`] for a message file that cannot be read, and
-    /// [`ValuesError::Plan`] for a filled request the plan's checks refuse.
+    /// [`ValuesError::Plan`] for a filled request the plan's checks refuse
+    /// or a data file named by a filled path that cannot be used.
     pub fn fill_plan(&self, plan: &Plan) -> Result<Plan, ValuesError> {
         let mut found = BTreeSet::new();
         for request in &plan.requests {
@@ -213,6 +217,13 @@ impl Values {
         }
         for message in &plan.messages {
             found.extend(placeholders(&read(&message.file)?));
+        }
+        for var in plan.vars.values() {
+            if let Var::File(file) = var
+                && let Some(path) = file.path.to_str()
+            {
+                found.extend(placeholders(path.as_bytes()));
+            }
         }
         if let Some(missing) = found.iter().find(|name| self.get(name).is_none()) {
             return Err(ValuesError::Missing(missing.clone()));
@@ -230,7 +241,18 @@ impl Values {
                 *body = self.fill(body)?;
             }
         }
+        let arm_data = plan.names_arm_data();
+        for var in filled.vars.values_mut() {
+            if let Var::File(file) = var
+                && let Some(path) = file.path.to_str()
+            {
+                file.path = PathBuf::from(self.fill(path)?);
+            }
+        }
         filled.check().map_err(ValuesError::Plan)?;
+        if arm_data {
+            filled.compile_templates().map_err(ValuesError::Plan)?;
+        }
         Ok(filled)
     }
 }
@@ -422,6 +444,44 @@ mod tests {
             Err(ValuesError::Missing(name)) if name == "SENDER"
         ));
         assert!(values(&["SENDER=PERFLAB"]).fill_plan(&plan).is_ok());
+    }
+
+    #[test]
+    fn each_arm_reads_the_data_file_its_values_name() {
+        let dir = tempfile::tempdir().unwrap();
+        for (arm, id) in [("base", "b-1"), ("head", "h-1")] {
+            std::fs::write(
+                dir.path().join(format!("rows-{arm}.jsonl")),
+                format!("{{\"id\":\"{id}\"}}\n"),
+            )
+            .unwrap();
+        }
+        let text = format!(
+            "[vars.row]\nkind = \"file\"\npath = {:?}\n\
+             [[requests]]\ngroup = \"read\"\nmethod = \"GET\"\npath = \"/x/{{{{row.id}}}}\"\nstatus = 200\n",
+            dir.path().join("rows-@ARM@.jsonl").display().to_string()
+        );
+        let file = dir.path().join("plan.toml");
+        std::fs::write(&file, &text).unwrap();
+        let plan = Plan::read(&file).expect("a per-arm data path is read with its arm's values");
+        for arm in ["base", "head"] {
+            let filled = values(&[&format!("ARM={arm}")]).fill_plan(&plan).unwrap();
+            let Var::File(row) = &filled.vars["row"] else {
+                panic!("a file variable");
+            };
+            assert_eq!(dir.path().join(format!("rows-{arm}.jsonl")), row.path);
+        }
+        assert!(matches!(
+            Values::default().fill_plan(&plan),
+            Err(ValuesError::Missing(name)) if name == "ARM"
+        ));
+        assert!(
+            matches!(
+                values(&["ARM=absent"]).fill_plan(&plan),
+                Err(ValuesError::Plan(PlanError::Template(_)))
+            ),
+            "an arm whose data file cannot be read is refused before any phase"
+        );
     }
 
     #[test]

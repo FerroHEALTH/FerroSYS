@@ -130,7 +130,9 @@ pub struct ListVar {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileVar {
-    /// The data file, `.jsonl` or `.csv`, read when the plan is.
+    /// The data file, `.jsonl` or `.csv`, read when the plan is, or, when
+    /// the path holds a per-arm value (`@NAME@`), when that arm's values
+    /// fill it.
     pub path: PathBuf,
     /// The order its rows are drawn in.
     #[serde(default)]

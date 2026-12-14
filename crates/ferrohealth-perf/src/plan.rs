@@ -396,13 +396,34 @@ impl Plan {
             other => other,
         })?;
         crate::credentials::Credentials::load(&plan)?;
-        let messages = plan
+        // NOTE: no specification governs this: our own design (#658); a data file named per arm is read when its arm's values fill the plan.
+        if !plan.names_arm_data() {
+            plan.compile_templates()?;
+        }
+        Ok(plan)
+    }
+
+    /// Whether a `file` variable's path holds a per-arm value, `@NAME@`.
+    pub(crate) fn names_arm_data(&self) -> bool {
+        self.vars.values().any(|var| match var {
+            Var::File(file) => file
+                .path
+                .to_str()
+                .is_some_and(|path| !crate::values::placeholders(path.as_bytes()).is_empty()),
+            _ => false,
+        })
+    }
+
+    /// Reads the message and data files and compiles the variables against
+    /// every place that names them.
+    pub(crate) fn compile_templates(&self) -> Result<(), PlanError> {
+        let messages = self
             .messages
             .iter()
             .map(|message| crate::mllp::Message::read(&message.file))
             .collect::<Result<Vec<_>, _>>()?;
-        Templates::compile(&plan, &messages.iter().collect::<Vec<_>>())?;
-        Ok(plan)
+        Templates::compile(self, &messages.iter().collect::<Vec<_>>())?;
+        Ok(())
     }
 
     /// Parses and checks a plan.
