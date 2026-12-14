@@ -252,8 +252,7 @@ impl Endpoints {
         } else {
             let messages: Vec<&Message> = mllp
                 .as_ref()
-                .map(|sender| sender.messages().iter().map(Arc::as_ref).collect())
-                .unwrap_or_default();
+                .map_or_default(|sender| sender.messages().iter().map(Arc::as_ref).collect());
             Some(Arc::new(Templates::compile(plan, &messages)?))
         };
         Ok(Self {

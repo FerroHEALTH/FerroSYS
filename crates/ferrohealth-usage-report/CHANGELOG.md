@@ -10,6 +10,14 @@ released by the tag `ferrohealth-usage-report-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
+  supported version (`rust-version`), the toolchain minus one minor release
+  as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets
+  `homepage`, which repeated the `repository` URL and which Cargo 1.100
+  reports as redundant.
+
 ## [0.10.0] - 2026-12-14
 
 ### Changed

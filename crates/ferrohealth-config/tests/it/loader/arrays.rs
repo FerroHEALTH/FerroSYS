@@ -17,16 +17,12 @@ const TWO_ISSUERS: &str = "[[auth.issuer]]\nurl = \"https://a.example\"\naudienc
                            [[auth.issuer]]\nurl = \"https://b.example\"\naudience = \"b\"\n";
 
 fn urls(config: &Config) -> Vec<&str> {
-    config
-        .auth
-        .as_ref()
-        .map(|auth| {
-            auth.issuer
-                .iter()
-                .map(|issuer| issuer.url.as_str())
-                .collect()
-        })
-        .unwrap_or_default()
+    config.auth.as_ref().map_or_default(|auth| {
+        auth.issuer
+            .iter()
+            .map(|issuer| issuer.url.as_str())
+            .collect()
+    })
 }
 
 #[test]

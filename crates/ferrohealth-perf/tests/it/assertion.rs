@@ -70,10 +70,7 @@ impl AssertionChecker {
         let signature = URL_SAFE_NO_PAD
             .decode(signature)
             .map_err(|e| e.to_string())?;
-        let signed = jwt
-            .rsplit_once('.')
-            .map(|(input, _)| input)
-            .unwrap_or_default();
+        let signed = jwt.rsplit_once('.').map_or_default(|(input, _)| input);
         UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, &self.public)
             .verify(signed.as_bytes(), &signature)
             .map_err(|_bad| "the signature does not verify".to_owned())?;

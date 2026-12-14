@@ -333,7 +333,7 @@ fn a_secret_of_the_wrong_type_is_never_echoed() {
         assert!(reason.contains("expected"), "{value}: {reason}");
         let shown = format!(
             "{error:?} {}",
-            error.as_ref().map(ToString::to_string).unwrap_or_default()
+            error.as_ref().map_or_default(ToString::to_string)
         );
         assert!(!shown.contains(sentinel), "{value}: {shown}");
     }

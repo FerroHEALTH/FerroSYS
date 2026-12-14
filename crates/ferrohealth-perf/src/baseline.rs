@@ -481,7 +481,7 @@ pub struct Update<'a> {
 /// are kept.
 #[must_use]
 pub fn updated(old: Option<&Baseline>, update: &Update<'_>) -> (Baseline, Vec<Change>) {
-    let tolerance = old.map(|b| b.tolerance).unwrap_or_default();
+    let tolerance = old.map_or_default(|b| b.tolerance);
     let fresh = |changes| {
         (
             Baseline {
