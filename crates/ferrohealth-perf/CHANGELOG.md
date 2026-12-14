@@ -22,6 +22,11 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   endpoint CDS Hooks names. A request with a header assertion needs no
   form `content-type`; a `header` that is no field name, or that is also
   one of the request's `headers`, refuses the plan.
+- The `path` of a `[vars.<name>]` data file may hold a per-arm value
+  (`@NAME@`), so each arm of an A/B run reads its own rows under one
+  variable, for records whose ids each arm's server assigns (#658). Such a
+  file is read and checked when the arm's values fill the plan, before any
+  phase, and its placeholder needs a value as any other does.
 
 ### Changed
 

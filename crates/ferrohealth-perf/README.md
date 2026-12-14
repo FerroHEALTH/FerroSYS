@@ -251,6 +251,21 @@ request or message names. A plan without `[vars]` is sent as written.
 Per-arm values (`@NAME@`, [Values per arm](#values-per-arm)) are filled
 first, then the variables.
 
+A data file is read once with the plan, so both arms of an A/B run draw the
+same rows. When the server assigns the ids of the records a request names,
+each arm holds other ids, and one shared file cannot list them. A data
+file's `path` may then hold a per-arm value, and each arm reads its own
+file under the one variable:
+
+```toml
+[vars.execution]
+kind = "file"
+path = "target/perf/executions-@ARM@.jsonl"   # --base-var ARM=base, --head-var ARM=head
+```
+
+Such a file is read when the arm's values fill the plan, before any phase,
+and the checks above hold for each arm's file.
+
 ### HL7 v2 over MLLP
 
 A product that takes HL7 v2 messages, such as an ITI-8 feed, sends them as
