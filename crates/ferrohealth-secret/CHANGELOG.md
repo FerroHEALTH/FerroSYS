@@ -10,6 +10,8 @@ released by the tag `ferrohealth-secret-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-14
+
 ### Added
 
 - `key_wrap`, behind the new `key-wrap` feature: data keys wrapped under a
@@ -87,7 +89,8 @@ released by the tag `ferrohealth-secret-vX.Y.Z`.
   ending removed, an empty file refused, and every error naming the key and
   never the secret (#13).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-secret-v0.2.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-secret-v0.2.3...HEAD
+[0.2.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-secret-v0.2.2...ferrohealth-secret-v0.2.3
 [0.2.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-secret-v0.2.1...ferrohealth-secret-v0.2.2
 [0.2.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-secret-v0.2.0...ferrohealth-secret-v0.2.1
 [0.2.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-secret-v0.1.0...ferrohealth-secret-v0.2.0

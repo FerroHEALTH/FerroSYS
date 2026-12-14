@@ -1362,7 +1362,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 name = "ferrohealth-config"
 version = "0.5.3"
 dependencies = [
- "ferrohealth-secret 0.2.2",
+ "ferrohealth-secret 0.2.3",
  "percent-encoding",
  "schemars",
  "serde",
@@ -1380,7 +1380,7 @@ version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "acc4868b07f85156de9fb33de53f1292abe463c1dd279484ee78e5385c6947db"
 dependencies = [
- "ferrohealth-secret 0.2.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "ferrohealth-secret 0.2.2",
  "percent-encoding",
  "serde",
  "thiserror",
@@ -1420,7 +1420,7 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "ferrohealth-config 0.5.3",
- "ferrohealth-secret 0.2.2",
+ "ferrohealth-secret 0.2.3",
  "ferrohealth-server",
  "ferrohealth-smart",
  "hdrhistogram",
@@ -1448,6 +1448,18 @@ dependencies = [
 [[package]]
 name = "ferrohealth-secret"
 version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19300614da2ee96deb154c40ff231a1d8296147e8194f7ab5472e21245095d87"
+dependencies = [
+ "secrecy",
+ "serde",
+ "thiserror",
+ "url",
+]
+
+[[package]]
+name = "ferrohealth-secret"
+version = "0.2.3"
 dependencies = [
  "aws-lc-rs",
  "schemars",
@@ -1462,18 +1474,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ferrohealth-secret"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19300614da2ee96deb154c40ff231a1d8296147e8194f7ab5472e21245095d87"
-dependencies = [
- "secrecy",
- "serde",
- "thiserror",
- "url",
-]
-
-[[package]]
 name = "ferrohealth-server"
 version = "0.17.0"
 dependencies = [
@@ -1485,7 +1485,7 @@ dependencies = [
  "der 0.8.3",
  "ferrohealth-config 0.5.3",
  "ferrohealth-health",
- "ferrohealth-secret 0.2.2",
+ "ferrohealth-secret 0.2.3",
  "ferrohealth-telemetry",
  "http",
  "http-body-util",
@@ -1530,7 +1530,7 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
  "ferrohealth-config 0.5.3 (registry+https://github.com/rust-lang/crates.io-index)",
- "ferrohealth-secret 0.2.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "ferrohealth-secret 0.2.2",
  "http",
  "jiff",
  "rustls",
@@ -1551,7 +1551,7 @@ dependencies = [
  "axum",
  "criterion",
  "ferrohealth-config 0.5.3",
- "ferrohealth-secret 0.2.2",
+ "ferrohealth-secret 0.2.3",
  "http",
  "hyper-util",
  "log",
