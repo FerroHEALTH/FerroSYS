@@ -85,6 +85,10 @@ impl AssertionChecker {
         field("client_assertion")
     }
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "the test's fixtures and wire assertions are JSON"
+    )]
     fn check(&self, request: &Request) -> Result<(), String> {
         let jwt = self.jwt(request)?;
         let [head, claims, signature]: [&str; 3] = jwt
