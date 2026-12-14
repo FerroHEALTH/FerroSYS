@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The `private_key_jwt` client assertion of a request (RFC 7523 §2.2): a
-//! fresh one appended to every send's form body, against a server that
-//! verifies each and records its `jti`, and the plans that are refused.
+//! The client assertion of a request: a fresh one appended to every send's
+//! form body (RFC 7523 §2.2) or sent in its `Authorization` header (CDS
+//! Hooks 2.0, Trusting CDS Clients), against a server that verifies each
+//! and records its `jti`, and the plans that are refused.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -34,14 +35,38 @@ struct AssertionChecker {
     refusals: Arc<Mutex<Vec<String>>>,
     // NOTE: no specification governs this: our own design; wiremock names the request URL without its host, so the checker holds the server's base.
     base: String,
+    /// Whether the assertion comes as `Authorization: Bearer` in place of
+    /// the form fields.
+    bearer: bool,
 }
 
 impl AssertionChecker {
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the test's fixtures and wire assertions are JSON"
-    )]
-    fn check(&self, request: &Request) -> Result<(), String> {
+    fn new(public: Vec<u8>, base: String, bearer: bool) -> Self {
+        Self {
+            public,
+            jtis: Arc::new(Mutex::new(BTreeSet::new())),
+            refusals: Arc::new(Mutex::new(Vec::new())),
+            base,
+            bearer,
+        }
+    }
+
+    /// The assertion `request` carries, checked against where it should be.
+    fn jwt(&self, request: &Request) -> Result<String, String> {
+        if self.bearer {
+            if request.body != HOOK.as_bytes() {
+                return Err("the request's own body is changed".to_owned());
+            }
+            let value = request
+                .headers
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .ok_or("no authorization header")?;
+            return value
+                .strip_prefix("Bearer ")
+                .map(str::to_owned)
+                .ok_or(format!("not a Bearer token: {value}"));
+        }
         let form: Vec<(String, String)> = url::form_urlencoded::parse(&request.body)
             .into_owned()
             .collect();
@@ -57,7 +82,11 @@ impl AssertionChecker {
         if field("client_assertion_type")? != JWT_BEARER {
             return Err("another client_assertion_type".to_owned());
         }
-        let jwt = field("client_assertion")?;
+        field("client_assertion")
+    }
+
+    fn check(&self, request: &Request) -> Result<(), String> {
+        let jwt = self.jwt(request)?;
         let [head, claims, signature]: [&str; 3] = jwt
             .split('.')
             .collect::<Vec<_>>()
@@ -137,16 +166,32 @@ fn p256() -> (String, Vec<u8>) {
 
 const FORM: &str = "headers = { content-type = \"application/x-www-form-urlencoded\" }\n";
 
+/// The body of a CDS Hooks call, sent unchanged beside its header assertion.
+const HOOK: &str =
+    r#"{"hook":"patient-view","hookInstance":"d1577c69-dfbe-44ad-ba6d-3e05e953b2ea"}"#;
+
 #[tokio::test(flavor = "multi_thread")]
 async fn every_send_carries_a_fresh_client_assertion_that_verifies() {
+    let request = "group = \"token\"\nmethod = \"POST\"\npath = \"/token\"\nstatus = 200\n\
+         body = 'grant_type=client_credentials&scope=system%2FPatient.rs'\n";
+    each_send_verifies(&format!("{request}{FORM}"), "", false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_cds_hooks_call_carries_a_fresh_bearer_assertion_that_verifies() {
+    let request = format!(
+        "group = \"cds\"\nmethod = \"POST\"\npath = \"/cds-services/patient-greeting\"\n\
+         status = 200\nbody = '{HOOK}'\nheaders = {{ content-type = \"application/json\" }}\n"
+    );
+    each_send_verifies(&request, ", header = \"authorization\"", true).await;
+}
+
+/// Drives `request` with a client assertion whose table ends in `extra`
+/// against a checker that verifies every send.
+async fn each_send_verifies(request: &str, extra: &str, bearer: bool) {
     let server = MockServer::start().await;
     let (pem, public) = p256();
-    let checker = AssertionChecker {
-        public,
-        jtis: Arc::new(Mutex::new(BTreeSet::new())),
-        refusals: Arc::new(Mutex::new(Vec::new())),
-        base: server.uri(),
-    };
+    let checker = AssertionChecker::new(public, server.uri(), bearer);
     Mock::given(wiremock::matchers::any())
         .respond_with(checker.clone())
         .mount(&server)
@@ -154,9 +199,8 @@ async fn every_send_carries_a_fresh_client_assertion_that_verifies() {
     let dir = tempfile::tempdir().unwrap();
     let key = write(dir.path(), "client.pem", &pem);
     let text = format!(
-        "{LOAD}[[requests]]\ngroup = \"token\"\nmethod = \"POST\"\npath = \"/token\"\nstatus = 200\n\
-         body = 'grant_type=client_credentials&scope=system%2FPatient.rs'\n{FORM}\
-         client_assertion = {{ client_id = \"perf-backend\", key_file = '{key}', kid = \"perf-1\" }}\n"
+        "{LOAD}[[requests]]\n{request}\
+         client_assertion = {{ client_id = \"perf-backend\", key_file = '{key}', kid = \"perf-1\"{extra} }}\n"
     );
     let plan_path = write(dir.path(), "plan.toml", &text);
     let plan = Plan::read(Path::new(&plan_path)).unwrap();
@@ -202,6 +246,24 @@ fn a_client_assertion_plan_that_cannot_be_used_is_refused() {
     assert!(
         matches!(read(no_form), Err(PlanError::Invalid(reason)) if reason.contains("content-type")),
         "a body that is not a form"
+    );
+    let header = format!("{{ client_id = \"c\", key_file = '{key}', header = \"authorization\" }}");
+    assert!(
+        read(request("", &header)).is_ok(),
+        "a header assertion needs no form body"
+    );
+    let twice = request("headers = { Authorization = \"Bearer x\" }\n", &header);
+    assert!(
+        matches!(read(twice), Err(PlanError::Invalid(reason)) if reason.contains("also one of")),
+        "the header is also one of the request's own"
+    );
+    let bad_name = request(
+        "",
+        &format!("{{ client_id = \"c\", key_file = '{key}', header = \"not a name\" }}"),
+    );
+    assert!(
+        matches!(read(bad_name), Err(PlanError::Invalid(_))),
+        "a header that is no field name"
     );
     let no_client = request(FORM, &format!("{{ client_id = \"\", key_file = '{key}' }}"));
     assert!(
