@@ -9,6 +9,7 @@
 
 mod ab;
 mod assertion;
+mod base;
 mod bindings;
 mod cli;
 mod database_tls;

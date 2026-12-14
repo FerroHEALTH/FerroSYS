@@ -59,6 +59,24 @@ enum Command {
     /// committed one, so each host shape's noise floor holds the spread
     /// between runners; contacts no server.
     Merge(MergeArgs),
+    /// Prints the commit an A/B run's base arm is built from, then why;
+    /// contacts no server.
+    Base(BaseArgs),
+}
+
+#[derive(Debug, Args)]
+struct BaseArgs {
+    /// The ref whose merge base with HEAD is the base, such as
+    /// `origin/main`; with none, the previous `v*` release.
+    #[arg(value_name = "REF")]
+    reference: Option<String>,
+    /// A path the base must carry; a previous release that lacks one gives
+    /// way to the oldest later commit that has them all.
+    #[arg(long, value_name = "PATH")]
+    contract: Vec<PathBuf>,
+    /// The checkout.
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    repo: PathBuf,
 }
 
 #[derive(Debug, Args)]
@@ -267,7 +285,16 @@ fn dispatch(command: Command) -> Result<u8, Box<dyn Error>> {
         Command::Ab(args) => ab_command(args),
         Command::Compare(args) => compare_command(&args),
         Command::Merge(args) => merge_command(&args),
+        Command::Base(args) => base_command(&args),
     }
+}
+
+fn base_command(args: &BaseArgs) -> Result<u8, Box<dyn Error>> {
+    let base =
+        ferrohealth_perf::base::resolve(&args.repo, args.reference.as_deref(), &args.contract)?;
+    println!("{}", base.commit);
+    println!("{}", base.reason);
+    Ok(0)
 }
 
 fn merge_command(args: &MergeArgs) -> Result<u8, Box<dyn Error>> {

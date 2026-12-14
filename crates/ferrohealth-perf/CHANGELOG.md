@@ -27,6 +27,14 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
   variable, for records whose ids each arm's server assigns (#658). Such a
   file is read and checked when the arm's values fill the plan, before any
   phase, and its placeholder needs a value as any other does.
+- `ferrohealth-perf base [REF] --contract <path>` prints the commit an A/B
+  run's base arm is built from and, on a second line, why (#657): the
+  merge base of `HEAD` with `REF`, else the newest `v*` tag before `HEAD`
+  moved to the oldest later first-parent commit that carries every
+  `--contract` path when the tag lacks one, else the first parent of
+  `HEAD`. A shallow clone, a release followed by no commit with the
+  contract and a ref git cannot resolve exit with 2. The library form is
+  `base::resolve`.
 
 ### Changed
 

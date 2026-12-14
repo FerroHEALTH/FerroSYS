@@ -34,11 +34,13 @@
 //!   with [`steadiness`] deciding whether a window can be judged.
 //! - [`summary`]: the Markdown step summary.
 //! - [`run`]: one run, end to end, and [`ab`]: one A/B run, with
-//!   [`values`] filling each arm's plan.
+//!   [`values`] filling each arm's plan and [`base`] naming the commit its
+//!   base arm is built from.
 //!
 //! No specification governs the gate: our own design (#249).
 
 pub mod ab;
+pub mod base;
 pub mod baseline;
 pub mod compare;
 pub mod credentials;
