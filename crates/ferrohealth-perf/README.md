@@ -740,9 +740,33 @@ perf:
           perf/baseline.toml
 ```
 
-For the A/B mode, the job builds the base from the pull request's merge
-base with `main` beside the head, starts both, and runs `ferrohealth-perf
-ab` in place of `run`; it needs no baseline file.
+For the A/B mode, the job builds the base beside the head, starts both,
+and runs `ferrohealth-perf ab` in place of `run`; it needs no baseline
+file. `ferrohealth-perf base` names the commit to build the base from and
+prints why on a second line, so a product keeps no copy of the rule:
+
+```yaml
+    - uses: actions/checkout@<sha>
+      with:
+        fetch-depth: 0              # the rule reads the history and refuses a shallow clone
+    - name: Resolve the base
+      env:
+        BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
+      run: |
+        ferrohealth-perf base $BASE_REF --contract perf/plan.toml > "$RUNNER_TEMP/base"
+        echo "BASE=$(head -n 1 "$RUNNER_TEMP/base")" >> "$GITHUB_ENV"
+        tail -n 1 "$RUNNER_TEMP/base"
+    - run: git worktree add "$RUNNER_TEMP/base-tree" "$BASE"
+```
+
+With a ref, such as a pull request's `origin/main`, the base is the merge
+base of `HEAD` with it. With none, it is the newest `v*` tag before `HEAD`,
+the previous release; when that release lacks a `--contract` path, the
+oldest later commit on the first-parent path that carries every one, since
+the base must be served the way the gate serves it; with no tag, the first
+parent of `HEAD`. A ref of all zeros, the `before` of a push that created
+a branch, counts as none. A release followed by no commit that carries the
+contract, a shallow clone and a ref git cannot resolve exit with 2.
 
 For a server in a container, pass `--container "$(docker inspect -f
 '{{.Id}}' <name>)"` in place of `--pid`. Commit `perf/plan.toml` first. To
