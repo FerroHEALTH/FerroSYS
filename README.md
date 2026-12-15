@@ -89,7 +89,7 @@ ferrohealth-telemetry = { version = "=0.6.5", features = ["otlp", "prometheus", 
 ferrohealth-health = { version = "=0.1.1", features = ["registry"] }
 ferrohealth-server = { version = "=0.17.0", features = ["otlp"] }
 ferrohealth-usage-report = { version = "=0.10.0", features = ["telemetry"] }
-ferrohealth-openpgp-pq = { version = "=0.1.0", default-features = false }
+ferrohealth-openpgp-pq = { version = "=0.2.0", default-features = false }
 ```
 
 The performance gate is a binary:
@@ -101,7 +101,7 @@ cargo install ferrohealth-perf --version =0.33.1 --locked
 So is the Stateless OpenPGP command line, `ferrohealth-sop`:
 
 ```sh
-cargo install ferrohealth-openpgp-pq --version =0.1.0 --locked
+cargo install ferrohealth-openpgp-pq --version =0.2.0 --locked
 ```
 
 The release plan of each crate refuses a tag while this page or the crate's

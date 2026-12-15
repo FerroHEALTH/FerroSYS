@@ -73,5 +73,6 @@ the statements describe the dependencies it ships with.
   signs and verifies only with ML-DSA-65+Ed25519 in aws-lc-rs and refuses
   every other algorithm before it is used.
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-openpgp-pq-v0.1.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-openpgp-pq-v0.2.0...HEAD
+[0.2.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-openpgp-pq-v0.1.0...ferrohealth-openpgp-pq-v0.2.0
 [0.1.0]: https://github.com/FerroHEALTH/FerroSYS/releases/tag/ferrohealth-openpgp-pq-v0.1.0

@@ -43,7 +43,7 @@ public-key operation on this crate's keys.
 
 ```toml
 [dependencies]
-ferrohealth-openpgp-pq = { version = "=0.1.0", default-features = false }
+ferrohealth-openpgp-pq = { version = "=0.2.0", default-features = false }
 ```
 
 ```rust
@@ -70,7 +70,7 @@ turns default features off, which leaves out the command line.
 an Internet-Draft, for ML-DSA-65+Ed25519 keys only:
 
 ```sh
-cargo install ferrohealth-openpgp-pq --version =0.1.0 --locked
+cargo install ferrohealth-openpgp-pq --version =0.2.0 --locked
 ```
 
 | Subcommand | Reads | Writes |
