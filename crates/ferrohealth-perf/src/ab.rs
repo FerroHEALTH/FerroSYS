@@ -67,6 +67,7 @@ use tokio::time::Instant;
 
 use crate::baseline::Tolerances;
 use crate::compare::Verdict;
+use crate::credentials::Credentials;
 use crate::fingerprint::Fingerprint;
 use crate::load::Endpoints;
 use crate::plan::Plan;
@@ -371,6 +372,8 @@ pub struct AbResult {
 #[derive(Debug)]
 struct Side {
     plan: Plan,
+    /// The `DPoP` keys and client assertion signers of `plan`.
+    credentials: Credentials,
     endpoints: Endpoints,
     instruments: Instruments,
 }
@@ -405,23 +408,33 @@ impl Arms {
 }
 
 /// The sides of `servers`, instance `i` over `plans[i]` and filled with
-/// `values[i]` when there are values.
+/// the values of instance `i` of `arm` when there are values, each signing
+/// with the keys its plan names beside the TLS material of `transport`.
 async fn sides(
     servers: &Instances<Server>,
     plans: Vec<Plan>,
-    values: Option<&[Values]>,
+    values: Option<&ArmValues>,
+    arm: Arm,
+    transport: &Credentials,
 ) -> Result<Instances<Side>, RunError> {
+    let values = values.map(|v| v.of(arm));
     let mut built = Vec::new();
     for (index, (server, plan)) in servers.iter().zip(plans).enumerate() {
         let values = values.and_then(|all| all.get(index));
-        built.push(side(plan, server, values).await?);
+        built.push(side(plan, server, values, transport).await?);
     }
     Instances::from_vec(built).ok_or(RunError::NoInstance)
 }
 
 /// The side of `server` over `plan`, its message files filled with
 /// `values` when there are any.
-async fn side(plan: Plan, server: &Server, values: Option<&Values>) -> Result<Side, RunError> {
+async fn side(
+    plan: Plan,
+    server: &Server,
+    values: Option<&Values>,
+    transport: &Credentials,
+) -> Result<Side, RunError> {
+    let credentials = transport.signing(&plan)?;
     let url = server_url(&server.url)?;
     let mllp = server.mllp_address.as_deref();
     let endpoints = match values {
@@ -431,6 +444,7 @@ async fn side(plan: Plan, server: &Server, values: Option<&Values>) -> Result<Si
     let instruments = Instruments::open(&server.target, server.database_url.as_ref()).await?;
     Ok(Side {
         plan,
+        credentials,
         endpoints,
         instruments,
     })
@@ -534,17 +548,18 @@ async fn carry_out(
     values: Option<&ArmValues>,
 ) -> Result<AbResult, RunError> {
     let plan = &options.plan;
-    let (credentials, client) = client(plan)?;
+    let transport = Credentials::transport(plan)?;
+    let client = client(&transport)?;
     let urls = options
         .base
         .iter()
         .chain(options.head.iter())
         .map(|server| server_url(&server.url))
         .collect::<Result<Vec<_>, _>>()?;
-    let _clearing = credentials.keep_cleared(urls).await?;
+    let _clearing = transport.keep_cleared(urls).await?;
     let arms = Arms {
-        base: sides(&options.base, base_plans, values.map(|v| v.of(Arm::Base))).await?,
-        head: sides(&options.head, head_plans, values.map(|v| v.of(Arm::Head))).await?,
+        base: sides(&options.base, base_plans, values, Arm::Base, &transport).await?,
+        head: sides(&options.head, head_plans, values, Arm::Head, &transport).await?,
     };
     let started = now();
     let idle = idle_phase(plan, &arms.head.first().instruments).await?;
@@ -576,8 +591,8 @@ async fn carry_out(
         };
         let start = leader.follower_start();
         let (one, two) = tokio::try_join!(
-            phase(leader, &client, &credentials, lead, 0),
-            phase(follower, &client, &credentials, follow, start),
+            phase(leader, &client, lead, 0),
+            phase(follower, &client, follow, start),
         )?;
         let (base, head) = match first {
             Arm::Base => (one, two),
@@ -653,7 +668,6 @@ fn describe(servers: &Instances<Server>, sides: &Instances<Side>) -> Vec<TargetI
 async fn phase(
     side: &Side,
     client: &reqwest::Client,
-    credentials: &crate::credentials::Credentials,
     start: Instant,
     first: usize,
 ) -> Result<LoadReport, RunError> {
@@ -661,7 +675,7 @@ async fn phase(
         &side.plan,
         &side.endpoints,
         client,
-        credentials,
+        &side.credentials,
         &side.instruments,
         start,
         first,

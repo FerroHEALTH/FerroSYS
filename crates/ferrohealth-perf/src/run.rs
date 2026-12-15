@@ -197,14 +197,12 @@ pub(crate) fn server_url(url: &SecretUrl) -> Result<Url, RunError> {
     Url::parse(url.expose()).map_err(|source| RunError::BaseUrl(url.redacted(), source))
 }
 
-/// The credentials `plan` names and the HTTP client that presents them.
-pub(crate) fn client(plan: &Plan) -> Result<(Credentials, reqwest::Client), RunError> {
-    let credentials = Credentials::load(plan)?;
-    let client = credentials
+/// The HTTP client that presents the TLS material of `credentials`.
+pub(crate) fn client(credentials: &Credentials) -> Result<reqwest::Client, RunError> {
+    credentials
         .apply(reqwest::Client::builder().no_proxy())
         .build()
-        .map_err(RunError::Client)?;
-    Ok((credentials, client))
+        .map_err(RunError::Client)
 }
 
 /// The change in the transaction count from `before` to `after`.
@@ -411,7 +409,8 @@ pub async fn run(options: &RunOptions) -> Result<RunResult, RunError> {
         server_url(&options.base_url)?,
         options.mllp_address.as_deref(),
     )?;
-    let (credentials, client) = client(&options.plan)?;
+    let credentials = Credentials::load(&options.plan)?;
+    let client = client(&credentials)?;
     let _clearing = credentials
         .keep_cleared(vec![server_url(&options.base_url)?])
         .await?;

@@ -10,6 +10,18 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- A request's `client_assertion.key_file` takes a per-arm value, `@NAME@`,
+  filled with the arm's other values, so each arm of an A/B run signs its
+  assertions with a key generated when the arm starts and none is committed
+  (#680). Each arm's key is read once its values fill the plan; a key file
+  that is missing or holds no usable key after filling refuses the run
+  before any phase, naming the arm, the instance and
+  `client_assertion.key_file`, and printing no key material. The library
+  form is `Credentials::transport`, the TLS material alone, and
+  `Credentials::signing`, the request signers of one filled plan beside it.
+
 ## [0.33.1] - 2026-12-14
 
 ### Added

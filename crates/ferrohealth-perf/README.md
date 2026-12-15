@@ -390,6 +390,14 @@ client_assertion = { client_id = "https://ehr.example/", key_file = "target/perf
 
 The `client_id` is the JWT's `iss` and `sub`, and the `kid` names the key
 in the client's JWK Set, which CDS Hooks requires in the header.
+
+A product that generates each arm's client key when its arm starts, as a
+test that commits no key does, writes a per-arm value in `key_file`
+([Values per arm](#values-per-arm)): `key_file = "target/perf/client-@ARM@.pem"`
+with `--base-var ARM=base --head-var ARM=head`. Each arm's key is read once
+its values fill the plan, and a key file that is missing or holds no usable
+key after filling refuses the run before any phase, naming
+`client_assertion.key_file` and printing no key material.
 Arrival `i` sends request `i` modulo the set, so repeat an entry to weight
 it.
 
@@ -582,7 +590,7 @@ A name is an upper-case letter followed by upper-case letters, digits and
 `_`. A value given as `N:NAME=VALUE` fills instance `N` of the arm alone,
 from 1, and one given as `NAME=VALUE` fills every instance; a name given
 both ways is refused. The tool fills each instance's copy of the plan in request paths, header
-values and bodies, and in the HL7 v2 message files, inserting each value
+values and bodies, the `key_file` of a `client_assertion`, and in the HL7 v2 message files, inserting each value
 as written. Every placeholder needs a value for every instance and every
 value a placeholder, so a missing or misspelt name refuses the run with
 exit 2 before any phase, naming the placeholder, the arm and the instance.

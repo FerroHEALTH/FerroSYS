@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Plan values: an upper-case name between at signs, `@READ_ID@`, in a
-//! request's path, header value or body, in an HL7 v2 message file, or in
-//! the path of a `file` variable's data file, filled per run.
+//! Plan values: an upper-case name between at signs, `@READ_ID@`, filled
+//! per run.
+//!
+//! A value goes in a request's path, header value or body, in an HL7 v2
+//! message file, in the path of a `file` variable's data file, or in a
+//! request's `client_assertion.key_file`.
 //!
 //! An A/B run fills each arm's copy of the plan with that arm's values,
 //! because a product whose seeded data gets a server-assigned id cannot
@@ -21,6 +24,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::credentials::Credentials;
 use crate::plan::{Plan, PlanError};
 use crate::template::Var;
 
@@ -191,19 +195,21 @@ impl Values {
         Ok(String::from_utf8_lossy(&filled).into_owned())
     }
 
-    /// `plan` with every placeholder of its requests and of the paths of
-    /// its `file` variables filled, after checking that every placeholder of
-    /// its requests, message files and data paths has a value and every
-    /// value fills one. The message files themselves are filled when they
-    /// are read for sending ([`crate::load::Endpoints::filled`]); a data
-    /// file whose path was filled is read and checked here.
+    /// `plan` with every placeholder of its requests, their client assertion
+    /// key files and the paths of its `file` variables filled, after checking
+    /// that every placeholder of its requests, key files, message files and
+    /// data paths has a value and every value fills one. The message files
+    /// themselves are filled when they are read for sending
+    /// ([`crate::load::Endpoints::filled`]); a data file or a key file whose
+    /// path was filled is read and checked here.
     ///
     /// # Errors
     ///
     /// [`ValuesError::Missing`], [`ValuesError::Unused`],
     /// [`ValuesError::Read`] for a message file that cannot be read, and
     /// [`ValuesError::Plan`] for a filled request the plan's checks refuse
-    /// or a data file named by a filled path that cannot be used.
+    /// or a data file or key file named by a filled path that cannot be
+    /// used.
     pub fn fill_plan(&self, plan: &Plan) -> Result<Plan, ValuesError> {
         let mut found = BTreeSet::new();
         for request in &plan.requests {
@@ -213,6 +219,13 @@ impl Values {
             }
             if let Some(body) = &request.body {
                 found.extend(placeholders(body.as_bytes()));
+            }
+            if let Some(path) = request
+                .client_assertion
+                .as_ref()
+                .and_then(|table| table.key_file.to_str())
+            {
+                found.extend(placeholders(path.as_bytes()));
             }
         }
         for message in &plan.messages {
@@ -240,7 +253,13 @@ impl Values {
             if let Some(body) = &mut request.body {
                 *body = self.fill(body)?;
             }
+            if let Some(table) = &mut request.client_assertion
+                && let Some(path) = table.key_file.to_str()
+            {
+                table.key_file = PathBuf::from(self.fill(path)?);
+            }
         }
+        let arm_key = plan.names_arm_key();
         let arm_data = plan.names_arm_data();
         for var in filled.vars.values_mut() {
             if let Var::File(file) = var
@@ -252,6 +271,11 @@ impl Values {
         filled.check().map_err(ValuesError::Plan)?;
         if arm_data {
             filled.compile_templates().map_err(ValuesError::Plan)?;
+        }
+        if arm_key {
+            Credentials::default()
+                .signing(&filled)
+                .map_err(|source| ValuesError::Plan(PlanError::Credential(source)))?;
         }
         Ok(filled)
     }
