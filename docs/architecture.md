@@ -81,7 +81,7 @@ FerroEHR signs its version signatures, access-log checkpoints and system-log
 seals with it, and the licence tooling calls its `ferrohealth-sop` binary,
 a subset of the Stateless OpenPGP command line
 (draft-dkg-openpgp-stateless-cli-16), in place of GnuPG, which has no
-ML-DSA. rPGP 0.21 reads and writes the packets with its `pqc` feature off,
+ML-DSA. rPGP 0.22 reads and writes the packets with its `pqc` feature off,
 which keeps `ml-dsa` 0.0.4 and RUSTSEC-2025-0144 out of the graph; the
 crate's key type implements rPGP's `KeyDetails`, `SigningKey` and
 `VerifyingKey`, and aws-lc-rs computes both halves. It takes no other

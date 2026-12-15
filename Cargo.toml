@@ -133,8 +133,8 @@ ferrohealth-smart = { version = "0.41.0", default-features = false }
 # its `pqc` feature off, so no ml-dsa crate enters the graph; aws-lc-rs above
 # computes both halves of ML-DSA-65+Ed25519 (from 1.19.0, PqdsaKeyPair::from_seed).
 # rand 0.8 is the line rPGP's salts and S2K take their CryptoRng from.
-# Verified against crates.io on 2026-11-25.
-pgp = { version = "0.21.1", default-features = false }
+# rPGP verified against crates.io on 2026-12-15, the others on 2026-11-25.
+pgp = { version = "0.22.1", default-features = false }
 rand = { version = "0.8.5", default-features = false, features = ["std", "getrandom"] }
 zeroize = { version = "1.8.2", default-features = false, features = ["alloc"] }
 # tools/forwarders: the parser of the forwarder ratchet, on the lines the

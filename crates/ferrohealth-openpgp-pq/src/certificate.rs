@@ -9,7 +9,7 @@ use std::io::Read;
 use pgp::composed::{Deserializable as _, SignedPublicKey};
 use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::packet::{Signature, SignatureType, SignatureVersion};
-use pgp::types::{Fingerprint, KeyDetails as _, Timestamp};
+use pgp::types::{ExpirationDuration, Fingerprint, KeyDetails as _, Timestamp};
 
 use crate::composite::{self, CompositePublicKey};
 use crate::encoding::{self, Encoding};
@@ -124,13 +124,9 @@ impl Certificate {
         }
         let expires = newest
             .key_expiration_time()
-            .filter(|lifetime| lifetime.as_secs() > 0)
+            .and_then(ExpirationDuration::as_secs)
             .map(|lifetime| {
-                Timestamp::from_secs(
-                    key.created_at()
-                        .as_secs()
-                        .saturating_add(lifetime.as_secs()),
-                )
+                Timestamp::from_secs(key.created_at().as_secs().saturating_add(lifetime))
             });
         Ok(Self {
             signed,

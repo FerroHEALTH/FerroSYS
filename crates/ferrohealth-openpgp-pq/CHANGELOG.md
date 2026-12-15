@@ -10,8 +10,19 @@ released by the tag `ferrohealth-openpgp-pq-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Changed
 
+- Breaking: the crate requires `pgp` (rPGP) 0.22 in place of 0.21. rPGP
+  types are part of the public API (`Certificate::from_signed` takes a
+  `SignedPublicKey`, `Key::from_signed` a `SignedSecretKey`, the composite
+  keys implement rPGP's `KeyDetails`, `SigningKey` and `VerifyingKey`, and
+  times and fingerprints are rPGP's `Timestamp` and `Fingerprint`), so a
+  product that names one moves to `pgp` 0.22 in the same change as this
+  release. A Key Expiration Time of zero still means the key never expires
+  (RFC 9580 §5.2.3.13), and when a self-signature carries more than one,
+  the last one counts, as rPGP 0.22 reads it (#677).
 - The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
   supported version (`rust-version`), the toolchain minus one minor release
   as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets
@@ -20,16 +31,16 @@ released by the tag `ferrohealth-openpgp-pq-vX.Y.Z`.
 
 ### Security
 
-Shipped with functional changes because: the change beside it moves the
-toolchain and the minimum supported Rust version and changes no behaviour,
-so a security-only release would carry the same code.
+Shipped with functional changes because: the entry accepts an advisory
+whose fix no rPGP release reaches yet, so a security-only release would
+change no code.
 
 - RUSTSEC-2026-0620, the scalar multiplication bug in the AVX-512 backend
-  of `curve25519-dalek`, is accepted for the 4.1.3 that rPGP 0.21 carries,
+  of `curve25519-dalek`, is accepted for the 4.1.3 that rPGP 0.22 carries,
   with an OpenVEX statement (`security/vex/rust-advisories.openvex.json`):
   4.1.3 compiles that backend only on a nightly compiler, the crate builds
   on stable, and it runs no `curve25519-dalek` arithmetic. The fixed 5.1.0
-  is out of reach until rPGP moves to it.
+  is out of reach until rPGP releases on it.
 
 ## [0.1.0] - 2026-11-25
 
