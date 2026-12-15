@@ -4,6 +4,8 @@
 //! Every refusal: the digest floor, tampered halves, keys and signatures of
 //! the wrong form, and certificates that fail their checks.
 
+use std::num::NonZero;
+
 use ferrohealth_openpgp_pq::certificate::Certificate;
 use ferrohealth_openpgp_pq::composite::{self, CompositeSecretKey, HASH, SIGNATURE_LEN};
 use ferrohealth_openpgp_pq::error::Error;
@@ -16,7 +18,8 @@ use pgp::packet::{
     SubpacketData,
 };
 use pgp::types::{
-    Duration, KeyDetails as _, KeyVersion, Password, PublicParams, SignatureBytes, Timestamp,
+    ExpirationDuration, KeyDetails as _, KeyVersion, Password, PublicParams, SignatureBytes,
+    Timestamp,
 };
 use rand::rngs::OsRng;
 
@@ -459,7 +462,10 @@ fn a_key_expiration_time_bounds_the_validity() {
         SignatureType::Key,
         vec![
             Subpacket::regular(SubpacketData::KeyFlags(flags)).unwrap(),
-            Subpacket::regular(SubpacketData::KeyExpirationTime(Duration::from_secs(60))).unwrap(),
+            Subpacket::regular(SubpacketData::KeyExpirationTime(
+                ExpirationDuration::from_secs(NonZero::new(60).unwrap()),
+            ))
+            .unwrap(),
         ],
     );
     let certificate =
@@ -481,6 +487,32 @@ fn a_key_expiration_time_bounds_the_validity() {
     assert!(
         !certificate.valid_at(Timestamp::from_secs(created - 1)),
         "before creation"
+    );
+}
+
+#[test]
+fn a_zero_key_expiration_time_never_expires() {
+    // NOTE: RFC 9580 §5.2.3.13: a value of zero means the key never expires.
+    let key = generated();
+    let mut flags = KeyFlags::default();
+    flags.set_sign(true);
+    let unbounded = self_signature(
+        &key,
+        SignatureType::Key,
+        vec![
+            Subpacket::regular(SubpacketData::KeyFlags(flags)).unwrap(),
+            Subpacket::regular(SubpacketData::KeyExpirationTime(
+                ExpirationDuration::NoExpiration,
+            ))
+            .unwrap(),
+        ],
+    );
+    let certificate =
+        Certificate::from_signed(with_self_signatures(&key, vec![unbounded], Vec::new())).unwrap();
+    assert_eq!(certificate.expires(), None, "no expiry");
+    assert!(
+        certificate.valid_at(Timestamp::from_secs(u32::MAX)),
+        "valid at the last timestamp"
     );
 }
 

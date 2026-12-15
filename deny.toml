@@ -24,14 +24,14 @@ unmaintained = "all"
 # lives once, in security/vex/rust-advisories.toml, which
 # scripts/checks/vex-reachability.sh checks against the resolved graph.
 ignore = [
-  # 2026-11-25: Marvin attack in rsa 0.9, which pgp 0.21 requires; no fixed
+  # 2026-11-25: Marvin attack in rsa 0.9, which pgp 0.22 requires; no fixed
   # release. DELETING EVENT: an rPGP release on rsa 0.10.
   { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 via pgp; ferrohealth-openpgp-pq runs no RSA operation (security/vex/rust-advisories.toml)" },
-  # 2026-11-25: timing variability in crypto-bigint 0.5, which pgp 0.21
+  # 2026-11-25: timing variability in crypto-bigint 0.5, which pgp 0.22
   # requires through cx448 and elliptic-curve 0.13. DELETING EVENT: an rPGP
   # release on elliptic-curve 0.14 and crypto-bigint 0.6 (rpgp/rpgp#573).
   { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via pgp; ferrohealth-openpgp-pq runs no ECDSA or Ed448 operation (security/vex/rust-advisories.toml)" },
-  # 2026-11-30: the AVX-512 backend of curve25519-dalek 4.1, which pgp 0.21
+  # 2026-11-30: the AVX-512 backend of curve25519-dalek 4.1, which pgp 0.22
   # requires through ed25519-dalek 2 and x25519-dalek 2; the fix is 5.1.0.
   # DELETING EVENT: an rPGP release on curve25519-dalek 5.1.
   { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1 via pgp; its AVX-512 backend compiles only on nightly, and ferrohealth-openpgp-pq runs no curve25519-dalek arithmetic (security/vex/rust-advisories.toml)" },
