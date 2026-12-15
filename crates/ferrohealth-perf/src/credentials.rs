@@ -15,9 +15,10 @@
 //! P-256 or P-384 key signing ES256 or ES384, or an ML-DSA-44, ML-DSA-65 or
 //! ML-DSA-87 key in PKCS#8 signing with its parameter set (RFC 9964 §2),
 //! and per request `client_assertion.key_file`, read by `ferrohealth-smart`'s
-//! `AssertionKey`. A relative path is read from the working directory. Each file is read when
-//! the plan is, so a file that cannot be read or parsed refuses the plan
-//! before any phase runs.
+//! `AssertionKey`. A relative path is read from the working directory. Each
+//! file is read when the plan is, or for a `client_assertion.key_file` that
+//! holds a per-arm value when each arm's values fill the plan, so a file
+//! that cannot be read or parsed refuses the run before any phase.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -146,15 +147,42 @@ impl Credentials {
     ///
     /// # Errors
     ///
+    /// Every error of [`Credentials::transport`] and of
+    /// [`Credentials::signing`].
+    pub fn load(plan: &Plan) -> Result<Self, CredentialError> {
+        Self::transport(plan)?.signing(plan)
+    }
+
+    /// The TLS client identity and trust roots `plan` names, with no
+    /// request signer.
+    ///
+    /// # Errors
+    ///
     /// [`CredentialError::Tls`] for a client identity or trust roots file
     /// that cannot be read or holds no certificate chain and key or no
-    /// certificate, and [`CredentialError::Read`] or
-    /// [`CredentialError::Parse`] for a `DPoP` key that cannot be read or
-    /// holds no P-256, P-384 or ML-DSA private key, or a client assertion
-    /// key that cannot be read, holds no supported private key or cannot
-    /// sign the table's algorithm.
-    pub fn load(plan: &Plan) -> Result<Self, CredentialError> {
+    /// certificate.
+    pub fn transport(plan: &Plan) -> Result<Self, CredentialError> {
         let tls = TlsClient::read("load", &plan.load.tls())?.platform_config()?;
+        Ok(Self {
+            tls: Some(Arc::new(tls)),
+            ..Self::default()
+        })
+    }
+
+    /// These credentials' TLS material with the `DPoP` key and the client
+    /// assertion signer of each request of `plan`, read from the files it
+    /// names.
+    ///
+    /// An A/B run calls it with each instance's filled plan, so a key file
+    /// whose path holds a per-arm value is read with that arm's value.
+    ///
+    /// # Errors
+    ///
+    /// [`CredentialError::Read`] or [`CredentialError::Parse`] for a `DPoP`
+    /// key that cannot be read or holds no P-256, P-384 or ML-DSA private
+    /// key, or a client assertion key that cannot be read, holds no
+    /// supported private key or cannot sign the table's algorithm.
+    pub fn signing(&self, plan: &Plan) -> Result<Self, CredentialError> {
         let dpop = plan
             .requests
             .iter()
@@ -178,7 +206,7 @@ impl Credentials {
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
-            tls: Some(Arc::new(tls)),
+            tls: self.tls.clone(),
             dpop,
             assertions,
         })
@@ -307,12 +335,12 @@ fn asserter(table: &ClientAssertion) -> Result<Asserter, CredentialError> {
         })
         .transpose()?;
     let key = AssertionKey::from_pem(
-        &read(&table.key_file, "client assertion key")?,
+        &read(&table.key_file, "client_assertion.key_file")?,
         algorithm,
         table.kid.clone(),
     )
     .map_err(|source| CredentialError::Parse {
-        what: "client assertion key",
+        what: "client_assertion.key_file",
         path,
         source: Box::new(source),
     })?;

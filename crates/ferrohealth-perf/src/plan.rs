@@ -305,7 +305,8 @@ pub struct ClientAssertion {
     /// The client id, the assertion's `iss` and `sub`.
     pub client_id: String,
     /// The private key in PEM that signs it, read by `ferrohealth-smart`'s
-    /// `AssertionKey`: EC, RSA, Ed25519 or ML-DSA.
+    /// `AssertionKey`: EC, RSA, Ed25519 or ML-DSA. It may hold a per-arm value,
+    /// `@NAME@`, so each arm of an A/B run signs with its own key.
     pub key_file: PathBuf,
     /// The assertion's `aud`; the request's URL without query or fragment,
     /// its token endpoint, when unset.
@@ -395,12 +396,30 @@ impl Plan {
             },
             other => other,
         })?;
-        crate::credentials::Credentials::load(&plan)?;
+        // NOTE: no specification governs this: our own design (#680); a key file named per arm is read when its arm's values fill the plan.
+        if plan.names_arm_key() {
+            crate::credentials::Credentials::transport(&plan)?;
+        } else {
+            crate::credentials::Credentials::load(&plan)?;
+        }
         // NOTE: no specification governs this: our own design (#658); a data file named per arm is read when its arm's values fill the plan.
         if !plan.names_arm_data() {
             plan.compile_templates()?;
         }
         Ok(plan)
+    }
+
+    /// Whether a request's `client_assertion.key_file` holds a per-arm
+    /// value, `@NAME@`.
+    pub(crate) fn names_arm_key(&self) -> bool {
+        self.requests.iter().any(|request| {
+            request.client_assertion.as_ref().is_some_and(|table| {
+                table
+                    .key_file
+                    .to_str()
+                    .is_some_and(|path| !crate::values::placeholders(path.as_bytes()).is_empty())
+            })
+        })
     }
 
     /// Whether a `file` variable's path holds a per-arm value, `@NAME@`.

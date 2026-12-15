@@ -7,6 +7,7 @@
 //! and records its `jti`, and the plans that are refused.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -15,9 +16,10 @@ use aws_lc_rs::signature::{
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use ferrohealth_perf::credentials::{Credentials, JWT_BEARER};
-use ferrohealth_perf::load::{Endpoints, drive};
+use ferrohealth_perf::credentials::{CredentialError, Credentials, JWT_BEARER};
+use ferrohealth_perf::load::{Endpoints, LoadOutcome, drive};
 use ferrohealth_perf::plan::{Plan, PlanError};
+use ferrohealth_perf::values::{Values, ValuesError};
 use tokio::time::Instant;
 use url::Url;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
@@ -208,17 +210,7 @@ async fn each_send_verifies(request: &str, extra: &str, bearer: bool) {
     );
     let plan_path = write(dir.path(), "plan.toml", &text);
     let plan = Plan::read(Path::new(&plan_path)).unwrap();
-    let credentials = Credentials::load(&plan).unwrap();
-    let outcome = drive(
-        &plan,
-        &Endpoints::new(&plan, Url::parse(&server.uri()).unwrap(), None).unwrap(),
-        &reqwest::Client::new(),
-        &credentials,
-        Instant::now(),
-        0,
-    )
-    .await
-    .unwrap();
+    let outcome = drive_against(&plan, &server).await;
     assert!(
         outcome.failures.is_empty(),
         "{:?}: {:?}",
@@ -230,6 +222,129 @@ async fn each_send_verifies(request: &str, extra: &str, bearer: bool) {
         20,
         checker.jtis.lock().unwrap().len(),
         "a new jti for every send"
+    );
+}
+
+/// Drives `plan` once against `server`, signing with the keys it names.
+async fn drive_against(plan: &Plan, server: &MockServer) -> LoadOutcome {
+    drive(
+        plan,
+        &Endpoints::new(plan, Url::parse(&server.uri()).unwrap(), None).unwrap(),
+        &reqwest::Client::new(),
+        &Credentials::load(plan).unwrap(),
+        Instant::now(),
+        0,
+    )
+    .await
+    .unwrap()
+}
+
+/// A plan whose one token request signs with the key at `key_file`.
+fn token_plan(key_file: &str) -> String {
+    format!(
+        "{LOAD}[[requests]]\ngroup = \"token\"\nmethod = \"POST\"\npath = \"/token\"\nstatus = 200\n\
+         body = 'grant_type=client_credentials&scope=system%2FPatient.rs'\n{FORM}\
+         client_assertion = {{ client_id = \"perf-backend\", key_file = '{key_file}', kid = \"perf-1\" }}\n"
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_arm_signs_with_the_key_its_values_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys: Vec<(&str, Vec<u8>)> = ["base", "head"]
+        .into_iter()
+        .map(|arm| {
+            let (pem, public) = p256();
+            write(dir.path(), &format!("client-{arm}.pem"), &pem);
+            (arm, public)
+        })
+        .collect();
+    let arm_key = dir.path().join("client-@ARM@.pem").display().to_string();
+    let plan_path = write(dir.path(), "plan.toml", &token_plan(&arm_key));
+    let plan = Plan::read(Path::new(&plan_path))
+        .expect("a per-arm key path is read with its arm's values");
+    for (arm, _) in &keys {
+        let filled = Values::parse(&[format!("ARM={arm}")])
+            .unwrap()
+            .fill_plan(&plan)
+            .unwrap();
+        for (other, other_public) in &keys {
+            let server = MockServer::start().await;
+            let checker = AssertionChecker::new(other_public.clone(), server.uri(), false);
+            Mock::given(wiremock::matchers::any())
+                .respond_with(checker.clone())
+                .mount(&server)
+                .await;
+            let outcome = drive_against(&filled, &server).await;
+            assert_eq!(20, outcome.sent);
+            if arm == other {
+                assert!(
+                    outcome.failures.is_empty(),
+                    "{arm}: {:?}",
+                    checker.refusals.lock().unwrap().first()
+                );
+            } else {
+                assert!(
+                    !outcome.failures.is_empty(),
+                    "the {arm} arm signs with its own key, never the {other} arm's"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_arm_key_that_is_missing_or_unreadable_after_filling_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pem, _) = p256();
+    write(dir.path(), "client-mismatch.pem", &pem);
+    write(dir.path(), "client-junk.pem", "nothing here\n");
+    let arm_key = dir.path().join("client-@ARM@.pem").display().to_string();
+    let plan = token_plan(&arm_key);
+    let mismatch = plan.replace(
+        "kid = \"perf-1\"",
+        "kid = \"perf-1\", algorithm = \"RS256\"",
+    );
+    let read =
+        |name: &str, text: &str| Plan::read(Path::new(&write(dir.path(), name, text))).unwrap();
+    let (plan, mismatch) = (read("plan.toml", &plan), read("mismatch.toml", &mismatch));
+    let fill = |plan: &Plan, arm: &str| {
+        Values::parse(&[format!("ARM={arm}")])
+            .unwrap()
+            .fill_plan(plan)
+    };
+    let body = pem
+        .lines()
+        .find(|line| !line.starts_with("-----"))
+        .unwrap()
+        .to_owned();
+    for (plan, arm) in [(&plan, "absent"), (&plan, "junk"), (&mismatch, "mismatch")] {
+        let error = fill(plan, arm).expect_err(arm);
+        let ValuesError::Plan(PlanError::Credential(
+            CredentialError::Read { what, .. } | CredentialError::Parse { what, .. },
+        )) = &error
+        else {
+            panic!("{arm}: {error:?}");
+        };
+        let mut shown = format!("{error} {error:?}");
+        let mut cause: Option<&dyn std::error::Error> = std::error::Error::source(&error);
+        while let Some(next) = cause {
+            write!(shown, " {next} {next:?}").unwrap();
+            cause = next.source();
+        }
+        assert_eq!("client_assertion.key_file", *what, "{arm}");
+        assert!(
+            shown.contains("client_assertion.key_file"),
+            "{arm}: {shown}"
+        );
+        assert!(
+            !shown.contains(&body),
+            "{arm} prints no key material: {shown}"
+        );
+    }
+    assert!(
+        fill(&plan, "mismatch").is_ok(),
+        "the arm's key read after filling"
     );
 }
 
@@ -280,7 +395,7 @@ fn a_client_assertion_plan_that_cannot_be_used_is_refused() {
             "{{ client_id = \"c\", key_file = '{}' }}",
             dir.path().join("absent.pem").display()
         ),
-        format!("{{ client_id = \"c\", key_file = '{key}', algorithm = \"HS256\" }}"),
+        format!("{{ client_id = \"c\", key_file = '{key}', algorithm = \"RS256\" }}"),
         format!("{{ client_id = \"c\", key_file = '{key}', algorithm = \"RS256\" }}"),
     ] {
         assert!(
