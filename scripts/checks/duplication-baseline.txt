@@ -4,4 +4,4 @@
 # by --update: both places of the block, each as its path and the
 # sha256 of the text of its lines, the two sorted.
 crates/ferrohealth-server/src/serve.rs@0a106276fe4321f07e4d43facd2bf61d2a153b75bb7c0518c569250bba8f279f crates/ferrohealth-server/src/serve.rs@5e4604f5cfe7461b86c9d046ad07e5a3c9e18a13aa27368fc8f2bf637a8f75d9
-crates/ferrohealth-server/src/serve/connection.rs@5c272302838e5ec0a07e56cd285784a8ce559be2bd635444a88af1afbdd15004 crates/ferrohealth-server/src/serve/keep_alive.rs@669fe5aa5c52fbdc3548550145b2011cf57453b840598dec2d97d2d5be5cbfc1
+crates/ferrohealth-server/src/serve/connection.rs@e78f7a93478643dc05cc36a9d8bdca64cc7b4d70d94bdff8f3f5a3ae5616a6af crates/ferrohealth-server/src/serve/keep_alive.rs@e089fbc4643be6e5c9a03b8bdeec5592d4de6e35a4ff6d841c8fbb1f15f99335
