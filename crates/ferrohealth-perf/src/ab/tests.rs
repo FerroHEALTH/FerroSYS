@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
+mod failures;
 mod order;
 
 use super::judge::judge;
@@ -296,92 +297,6 @@ fn the_idle_check_is_absolute_against_the_head() {
     let idle = check(&verdict, "idle.transactions_per_second");
     assert_eq!("absolute limit", idle.rule);
     assert!(idle.tolerance.is_none(), "{idle:?}");
-}
-
-#[test]
-fn a_head_failure_fails_and_a_base_failure_is_a_note() {
-    let mut report = ab(&[10, 10, 10], &[10, 10, 10]);
-    report.pairs[0].base.failures.insert(
-        "read".to_owned(),
-        BTreeMap::from([("status 404".to_owned(), 3)]),
-    );
-    let verdict = judge(&report).unwrap();
-    assert_eq!(Outcome::Pass, verdict.outcome, "{verdict:?}");
-    assert!(
-        verdict
-            .warnings
-            .iter()
-            .any(|w| w.contains("the base answered 3 read request(s)")),
-        "{:?}",
-        verdict.warnings
-    );
-    report.pairs[2].head.failures.insert(
-        "read".to_owned(),
-        BTreeMap::from([("status 500".to_owned(), 1)]),
-    );
-    let verdict = judge(&report).unwrap();
-    assert_eq!(Outcome::Fail, verdict.outcome);
-    assert_eq!(Some(&1), verdict.failures["read"].get("status 500"));
-}
-
-/// The rate limiter's refusals a catch-up burst draws, `count` of them.
-fn refusals(count: u64) -> BTreeMap<String, BTreeMap<String, u64>> {
-    BTreeMap::from([(
-        "read".to_owned(),
-        BTreeMap::from([("status 403".to_owned(), count)]),
-    )])
-}
-
-#[test]
-fn the_failures_of_a_stalled_phase_leave_the_run_unjudged() {
-    let mut report = ab(&[10, 10, 10], &[10, 10, 10]);
-    report.pairs[1].head = fixture::tailed(10, 500, 1000);
-    report.pairs[1].head.failures = refusals(7);
-    let verdict = judge(&report).unwrap();
-    assert_eq!(Outcome::Invalid, verdict.outcome, "{verdict:?}");
-    assert_eq!(2, verdict.outcome.code());
-    assert!(verdict.failures.is_empty(), "{:?}", verdict.failures);
-    assert!(
-        verdict.warnings.iter().any(|w| w.starts_with(
-            "the head's stalled phase of pair 2 answered 7 read request(s) other than expected \
-             (status 403)"
-        )),
-        "{:?}",
-        verdict.warnings
-    );
-}
-
-#[test]
-fn a_failure_in_a_phase_that_did_not_stall_still_fails_beside_a_stall() {
-    let mut report = ab(&[10, 10, 10], &[10, 10, 10]);
-    report.pairs[1].head = fixture::tailed(10, 500, 1000);
-    report.pairs[1].head.failures = refusals(7);
-    report.pairs[2].head.failures = refusals(2);
-    let verdict = judge(&report).unwrap();
-    assert_eq!(Outcome::Fail, verdict.outcome, "{verdict:?}");
-    assert_eq!(1, verdict.outcome.code());
-    assert_eq!(
-        Some(&2),
-        verdict.failures["read"].get("status 403"),
-        "only the phase that did not stall is counted"
-    );
-}
-
-#[test]
-fn a_stall_with_no_failure_names_none() {
-    let mut report = ab(&[10, 10, 10], &[10, 10, 10]);
-    report.pairs[1].head = fixture::tailed(10, 500, 1000);
-    let verdict = judge(&report).unwrap();
-    assert_eq!(Outcome::Invalid, verdict.outcome, "{verdict:?}");
-    assert!(verdict.failures.is_empty(), "{:?}", verdict.failures);
-    assert!(
-        !verdict
-            .warnings
-            .iter()
-            .any(|w| w.contains("other than expected")),
-        "{:?}",
-        verdict.warnings
-    );
 }
 
 #[test]

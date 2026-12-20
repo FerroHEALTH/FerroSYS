@@ -490,9 +490,14 @@ ferrohealth-perf ab --plan perf/plan.toml \
    product's job can retry it on a fresh runner, unless a metric breaches;
    a stalled phase is left out of the medians and the pairs. A base that falls behind the schedule exits 2
    too, while a head that falls behind where the base kept up fails.
-   Requests the head answered other than expected fail the run; those the
-   base answered other than expected (a route the change adds, say) are
-   noted, and a metric only one arm measured is noted and not judged.
+   Requests the head answered other than expected fail the run when the
+   base answered every request as expected. A base that answered any
+   request other than expected (a timeout, or a route the change adds)
+   exits 2 and names each of its failures by group and kind, unless a
+   metric breaches: a failure on the base shows the runner or its shared
+   services failed, so the head is not judged against it, and its own
+   failures beside it are warnings. A metric only one arm measured is
+   noted and not judged.
 
 ### Instances
 
