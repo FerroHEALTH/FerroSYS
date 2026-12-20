@@ -7,8 +7,11 @@
 use std::collections::BTreeMap;
 
 use super::ab;
+use crate::ab::AbReport;
 use crate::ab::judge::judge;
 use crate::compare::Outcome;
+use crate::histogram;
+use crate::report::GroupReport;
 use crate::report::fixture;
 
 #[test]
@@ -157,4 +160,128 @@ fn a_stall_with_no_failure_names_none() {
         "{:?}",
         verdict.warnings
     );
+}
+
+/// `report` with a `create` group the change adds: the head answers it as
+/// expected in every phase, and the base answers each of its requests 404.
+fn with_new_route(mut report: AbReport) -> AbReport {
+    let empty = histogram::empty();
+    for pair in &mut report.pairs {
+        let served = pair.head.groups["read"].clone();
+        pair.head.groups.insert("create".to_owned(), served);
+        pair.base.groups.insert(
+            "create".to_owned(),
+            GroupReport::new(0, &empty, &empty).unwrap(),
+        );
+        pair.base.failures.insert(
+            "create".to_owned(),
+            BTreeMap::from([("status 404".to_owned(), 250)]),
+        );
+    }
+    report
+}
+
+#[test]
+fn a_route_the_base_answers_404_is_judged_as_new() {
+    let report = with_new_route(ab(&[10, 10, 10], &[10, 10, 10]));
+    let verdict = judge(&report).unwrap();
+    assert_eq!(Outcome::Pass, verdict.outcome, "{verdict:?}");
+    assert_eq!(0, verdict.outcome.code());
+    assert!(verdict.problems.is_empty(), "{:?}", verdict.problems);
+    assert!(
+        verdict
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("create is a new route")),
+        "{:?}",
+        verdict.warnings
+    );
+    assert!(
+        !verdict.checks.iter().any(|c| c.name.starts_with("create.")),
+        "a new route's latencies have no base to compare with: {:?}",
+        verdict.checks
+    );
+    assert!(
+        verdict.checks.iter().any(|c| c.name.starts_with("read.")),
+        "the other routes are judged as before: {:?}",
+        verdict.checks
+    );
+}
+
+#[test]
+fn a_head_failure_on_a_new_route_is_a_breach() {
+    let mut report = with_new_route(ab(&[10, 10, 10], &[10, 10, 10]));
+    report.pairs[1].head.failures.insert(
+        "create".to_owned(),
+        BTreeMap::from([("timeout".to_owned(), 4)]),
+    );
+    let verdict = judge(&report).unwrap();
+    assert_eq!(Outcome::Fail, verdict.outcome, "{verdict:?}");
+    assert_eq!(1, verdict.outcome.code());
+    assert_eq!(Some(&4), verdict.failures["create"].get("timeout"));
+}
+
+#[test]
+fn a_new_route_the_head_answers_404_too_is_a_breach() {
+    let mut report = with_new_route(ab(&[10, 10, 10], &[10, 10, 10]));
+    for pair in &mut report.pairs {
+        pair.head.failures.insert(
+            "create".to_owned(),
+            BTreeMap::from([("status 404".to_owned(), 250)]),
+        );
+    }
+    let verdict = judge(&report).unwrap();
+    assert_eq!(Outcome::Fail, verdict.outcome, "{verdict:?}");
+    assert_eq!(Some(&750), verdict.failures["create"].get("status 404"));
+}
+
+#[test]
+fn a_base_failure_beside_a_new_route_leaves_the_run_unjudged() {
+    let mut report = with_new_route(ab(&[10, 10, 10], &[10, 10, 10]));
+    report.pairs[2].base.failures.insert(
+        "read".to_owned(),
+        BTreeMap::from([("timeout".to_owned(), 1)]),
+    );
+    let verdict = judge(&report).unwrap();
+    assert_eq!(Outcome::Invalid, verdict.outcome, "{verdict:?}");
+    assert_eq!(2, verdict.outcome.code());
+    assert!(
+        verdict
+            .problems
+            .iter()
+            .any(|p| p.starts_with("the base answered 1 read request(s)")),
+        "{:?}",
+        verdict.problems
+    );
+}
+
+#[test]
+fn a_404_beside_another_base_failure_of_its_route_leaves_the_run_unjudged() {
+    let mut report = with_new_route(ab(&[10, 10, 10], &[10, 10, 10]));
+    report.pairs[0]
+        .base
+        .failures
+        .get_mut("create")
+        .unwrap()
+        .insert("status 500".to_owned(), 1);
+    let verdict = judge(&report).unwrap();
+    assert_eq!(Outcome::Invalid, verdict.outcome, "{verdict:?}");
+    assert!(
+        !verdict.warnings.iter().any(|w| w.contains("new route")),
+        "{:?}",
+        verdict.warnings
+    );
+}
+
+#[test]
+fn a_404_on_a_route_the_base_also_served_leaves_the_run_unjudged() {
+    let mut report = with_new_route(ab(&[10, 10, 10], &[10, 10, 10]));
+    let served = report.pairs[1].head.groups["read"].clone();
+    report.pairs[1]
+        .base
+        .groups
+        .insert("create".to_owned(), served);
+    let verdict = judge(&report).unwrap();
+    assert_eq!(Outcome::Invalid, verdict.outcome, "{verdict:?}");
+    assert_eq!(2, verdict.outcome.code());
 }
