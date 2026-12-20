@@ -95,7 +95,7 @@ ferrohealth-openpgp-pq = { version = "=0.2.0", default-features = false }
 The performance gate is a binary:
 
 ```sh
-cargo install ferrohealth-perf --version =0.33.3 --locked
+cargo install ferrohealth-perf --version =0.33.4 --locked
 ```
 
 So is the Stateless OpenPGP command line, `ferrohealth-sop`:

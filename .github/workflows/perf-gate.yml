@@ -11,7 +11,7 @@
 #     perf:
 #       uses: FerroHEALTH/FerroSYS/.github/workflows/perf-gate.yml@<sha>
 #       with:
-#         perf-version: 0.33.3
+#         perf-version: 0.33.4
 #         arm: scripts/perf/arm.sh
 #         build: cd "$FERROHEALTH_PERF_DIR" && cargo build --release --locked
 #         base-ref: origin/main
