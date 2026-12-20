@@ -10,6 +10,14 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- An A/B run whose base answered any request other than expected cannot
+  be judged and exits 2, naming each of the base's failures by group and
+  kind, unless a metric breaches (#690). The head's failures beside it are
+  warnings. A run where only the head answered other than expected still
+  fails with exit 1.
+
 ## [0.33.2] - 2026-12-16
 
 ### Added

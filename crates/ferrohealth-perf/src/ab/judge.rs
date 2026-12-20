@@ -80,6 +80,9 @@ pub(crate) fn shows(
 /// Judges `report`: the head's idle limits, the requests the head answered
 /// other than expected, and every load metric of the head over the base.
 ///
+/// A base that answered any request other than expected leaves the run one
+/// that cannot be judged, and the head's failures beside it are warnings.
+///
 /// # Errors
 ///
 /// [`ReportError::Histogram`] when a histogram of the report does not
@@ -168,14 +171,7 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
             "{metric} was measured on the base only, so it is not judged"
         ));
     }
-    let failures = failures_of(report, Arm::Head, &mut warnings);
-    for (group, kinds) in failures_of(report, Arm::Base, &mut warnings) {
-        for (kind, count) in kinds {
-            warnings.push(format!(
-                "the base answered {count} {group} request(s) other than expected ({kind})"
-            ));
-        }
-    }
+    let failures = judged_failures(report, &mut problems, &mut warnings);
     Ok(Findings {
         checks,
         problems,
@@ -401,4 +397,38 @@ fn failures_of(
         }
     }
     failures
+}
+
+/// The head's requests answered other than expected that fail the run. A
+/// base that answered any request other than expected leaves the run one
+/// that cannot be judged: each of its failures is a problem, and the
+/// head's failures beside it are warnings, so none is returned.
+// NOTE: no specification governs this: our own design (#690); a base that fails under load shows the runner failed, so the head's failures beside it are no breach.
+fn judged_failures(
+    report: &AbReport,
+    problems: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+) -> BTreeMap<String, BTreeMap<String, u64>> {
+    let head = failures_of(report, Arm::Head, warnings);
+    let base = failures_of(report, Arm::Base, warnings);
+    if base.is_empty() {
+        return head;
+    }
+    for (group, kinds) in &base {
+        for (kind, count) in kinds {
+            problems.push(format!(
+                "the base answered {count} {group} request(s) other than expected ({kind}), \
+                 so the head is not judged against it; re-run the job on a fresh runner"
+            ));
+        }
+    }
+    for (group, kinds) in &head {
+        for (kind, count) in kinds {
+            warnings.push(format!(
+                "the head answered {count} {group} request(s) other than expected ({kind}); \
+                 the base did too, so they are not counted"
+            ));
+        }
+    }
+    BTreeMap::new()
 }
