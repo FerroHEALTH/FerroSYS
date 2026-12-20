@@ -4,7 +4,9 @@
 //! The judgement of an A/B run: which pairs are judged, and each metric of
 //! the head over the base.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use http::StatusCode;
 
 use crate::baseline::across;
 use crate::compare::{
@@ -82,6 +84,10 @@ pub(crate) fn shows(
 ///
 /// A base that answered any request other than expected leaves the run one
 /// that cannot be judged, and the head's failures beside it are warnings.
+/// A group the base answered only 404 is a route the change adds: its
+/// latencies have no base to compare with, so it is held to the plan's
+/// absolute budgets alone, its expected status and its timeout, and named
+/// as new.
 ///
 /// # Errors
 ///
@@ -93,6 +99,9 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
         mut problems,
         mut warnings,
     } = Findings::idle(&report.idle);
+    let head_failures = failures_of(report, Arm::Head, &mut warnings);
+    let base_failures = failures_of(report, Arm::Base, &mut warnings);
+    let new = new_routes(report, &base_failures, &mut warnings);
     let judged = judged_pairs(report, &mut problems, &mut warnings)?;
     saturation(report, &mut checks, &mut problems);
     let (base_phases, base_pairs) = measured(&judged, Arm::Base)?;
@@ -100,6 +109,11 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
     let (base, base_noise) = across(&base_phases);
     let (head, head_noise) = across(&head_phases);
     for (metric, measured) in &head {
+        if let Metric::Latency { group, .. } = metric
+            && new.contains(group)
+        {
+            continue;
+        }
         let Some(reference) = base.get(metric).copied() else {
             warnings.push(format!(
                 "{metric} was not measured on the base, so it is not judged"
@@ -150,6 +164,30 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
             floor: Some(floor),
         });
     }
+    shape_warnings(report, &mut warnings);
+    for metric in base.keys().filter(|metric| !head.contains_key(*metric)) {
+        warnings.push(format!(
+            "{metric} was measured on the base only, so it is not judged"
+        ));
+    }
+    let failures = judged_failures(
+        head_failures,
+        base_failures,
+        &new,
+        &mut problems,
+        &mut warnings,
+    );
+    Ok(Findings {
+        checks,
+        problems,
+        warnings,
+    }
+    .verdict(failures))
+}
+
+/// The warnings of a run whose shape lets noise reach the verdict: an arm
+/// on one instance, or a plan with an even count of items.
+fn shape_warnings(report: &AbReport, warnings: &mut Vec<String>) {
     for (arm, targets) in [(Arm::Base, &report.base), (Arm::Head, &report.head)] {
         if targets.len() < 2 {
             warnings.push(format!(
@@ -166,18 +204,6 @@ pub fn judge(report: &AbReport) -> Result<Verdict, ReportError> {
              follows: give the plan an odd count"
         ));
     }
-    for metric in base.keys().filter(|metric| !head.contains_key(*metric)) {
-        warnings.push(format!(
-            "{metric} was measured on the base only, so it is not judged"
-        ));
-    }
-    let failures = judged_failures(report, &mut problems, &mut warnings);
-    Ok(Findings {
-        checks,
-        problems,
-        warnings,
-    }
-    .verdict(failures))
 }
 
 /// The pairs of one metric: those judged, those that breached, and the
@@ -399,18 +425,53 @@ fn failures_of(
     failures
 }
 
+/// The groups the base answered with 404 and nothing else, none of them as
+/// expected, in any phase: the routes the change adds. Each is named in
+/// `warnings`.
+// NOTE: no specification governs this: our own design (#693); a route the base does not serve has no base to compare with, so only the plan's absolute budgets judge it.
+fn new_routes(
+    report: &AbReport,
+    base: &BTreeMap<String, BTreeMap<String, u64>>,
+    warnings: &mut Vec<String>,
+) -> BTreeSet<String> {
+    let not_found = format!("status {}", StatusCode::NOT_FOUND.as_u16());
+    let answered = |group: &str| {
+        report.pairs.iter().any(|pair| {
+            pair.base
+                .groups
+                .get(group)
+                .is_some_and(|found| found.answered > 0)
+        })
+    };
+    let new: BTreeSet<String> = base
+        .iter()
+        .filter(|(group, kinds)| kinds.keys().all(|kind| *kind == not_found) && !answered(group))
+        .map(|(group, _)| group.clone())
+        .collect();
+    for group in &new {
+        warnings.push(format!(
+            "{group} is a new route: the base answered each of its requests 404, so it is \
+             judged on the plan's absolute budgets alone, its status and its timeout, and its \
+             latencies are not compared"
+        ));
+    }
+    new
+}
+
 /// The head's requests answered other than expected that fail the run. A
-/// base that answered any request other than expected leaves the run one
-/// that cannot be judged: each of its failures is a problem, and the
-/// head's failures beside it are warnings, so none is returned.
+/// base that answered any request other than expected outside the `new`
+/// routes leaves the run one that cannot be judged: each of those failures
+/// is a problem, and the head's failures beside it are warnings, so none is
+/// returned.
 // NOTE: no specification governs this: our own design (#690); a base that fails under load shows the runner failed, so the head's failures beside it are no breach.
 fn judged_failures(
-    report: &AbReport,
+    head: BTreeMap<String, BTreeMap<String, u64>>,
+    mut base: BTreeMap<String, BTreeMap<String, u64>>,
+    new: &BTreeSet<String>,
     problems: &mut Vec<String>,
     warnings: &mut Vec<String>,
 ) -> BTreeMap<String, BTreeMap<String, u64>> {
-    let head = failures_of(report, Arm::Head, warnings);
-    let base = failures_of(report, Arm::Base, warnings);
+    base.retain(|group, _| !new.contains(group));
     if base.is_empty() {
         return head;
     }

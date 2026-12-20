@@ -491,8 +491,13 @@ ferrohealth-perf ab --plan perf/plan.toml \
    a stalled phase is left out of the medians and the pairs. A base that falls behind the schedule exits 2
    too, while a head that falls behind where the base kept up fails.
    Requests the head answered other than expected fail the run when the
-   base answered every request as expected. A base that answered any
-   request other than expected (a timeout, or a route the change adds)
+   base answered every request as expected. A group the base answered
+   only 404, with no request answered as expected, is a route the change
+   adds: it is named as new and held to the plan's absolute budgets
+   alone, its expected status and its timeout, so a head failure on it
+   fails the run and its latencies are not compared. Give a new route a
+   group of its own. A base that answered any other request other than
+   expected (a timeout, or a 404 on a route it also served)
    exits 2 and names each of its failures by group and kind, unless a
    metric breaches: a failure on the base shows the runner or its shared
    services failed, so the head is not judged against it, and its own

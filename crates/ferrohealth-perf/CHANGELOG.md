@@ -10,6 +10,14 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- An A/B group the base answered only 404, with no request answered as
+  expected, is a route the change adds (#693). The verdict names it as
+  new and holds it to the plan's absolute budgets alone, its expected
+  status and its timeout: a head failure on it fails the run, and its
+  latencies are not compared. Any other base failure still exits 2.
+
 ## [0.33.3] - 2026-12-20
 
 ### Changed
