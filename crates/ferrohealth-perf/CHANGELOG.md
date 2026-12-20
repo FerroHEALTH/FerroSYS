@@ -10,6 +10,8 @@ released by the tag `ferrohealth-perf-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.33.3] - 2026-12-20
+
 ### Changed
 
 - An A/B run whose base answered any request other than expected cannot
@@ -754,7 +756,8 @@ section and was never published; 0.24.1 is the first release of this change.
   `$GITHUB_STEP_SUMMARY`, and the host fingerprint with a warning when it
   differs from the baseline's (#249).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.33.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.33.3...HEAD
+[0.33.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.33.2...ferrohealth-perf-v0.33.3
 [0.33.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.33.1...ferrohealth-perf-v0.33.2
 [0.33.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.33.0...ferrohealth-perf-v0.33.1
 [0.33.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-perf-v0.32.0...ferrohealth-perf-v0.33.0
