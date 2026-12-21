@@ -60,10 +60,13 @@ impl Pki {
     /// A collector that requires a client certificate signed by the CA and
     /// speaks `versions`, answering the handshake and nothing more.
     async fn collector(&self, versions: &[&'static rustls::SupportedProtocolVersion]) -> u16 {
-        let verifier = WebPkiClientVerifier::builder(Arc::new(self.roots()))
-            .build()
-            .expect("the verifier");
-        let mut config = ServerConfig::builder_with_protocol_versions(versions)
+        let verifier =
+            WebPkiClientVerifier::builder_with_provider(Arc::new(self.roots()), provider())
+                .build()
+                .expect("the verifier");
+        let mut config = ServerConfig::builder_with_provider(provider())
+            .with_protocol_versions(versions)
+            .expect("the provider speaks the versions")
             .with_client_cert_verifier(verifier)
             .with_single_cert(vec![self.server.0.clone()], self.server.1.clone_key())
             .expect("the server configuration");
@@ -89,7 +92,9 @@ impl Pki {
         identity: bool,
         versions: &[&'static rustls::SupportedProtocolVersion],
     ) -> ClientConfig {
-        let builder = ClientConfig::builder_with_protocol_versions(versions)
+        let builder = ClientConfig::builder_with_provider(provider())
+            .with_protocol_versions(versions)
+            .expect("the provider speaks the versions")
             .with_root_certificates(self.roots());
         if identity {
             builder
@@ -99,6 +104,11 @@ impl Pki {
             builder.with_no_client_auth()
         }
     }
+}
+
+/// The aws-lc-rs provider the collector and the client are built over.
+fn provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 fn uri(port: u16) -> Uri {

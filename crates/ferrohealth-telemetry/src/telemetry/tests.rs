@@ -285,10 +285,13 @@ async fn an_https_collector_without_handed_tls_is_refused() {
 #[cfg(feature = "otlp")]
 #[tokio::test]
 async fn an_https_collector_builds_both_exports_over_the_handed_tls() {
-    let _installed = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let tls = rustls::ClientConfig::builder()
-        .with_root_certificates(rustls::RootCertStore::empty())
-        .with_no_client_auth();
+    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("the provider speaks the default versions")
+    .with_root_certificates(rustls::RootCertStore::empty())
+    .with_no_client_auth();
     let telemetry = Telemetry::with_tls(
         &with_otlp("https://otel.example.org:4317"),
         Service::new("ferrosys", "0.0.0"),

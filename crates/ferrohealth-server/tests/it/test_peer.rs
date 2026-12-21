@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The key exchange test peer and probe: a hybrid side and a hybrid side
-//! agree on X25519MLKEM768 (RFC 10024), and a classical-only side on X25519
-//! (RFC 8446 §4.2.7).
+//! agree on X25519MLKEM768 (RFC 10024), a classical-only side on X25519
+//! (RFC 8446 §4.2.7), and the peer records the groups each client offered.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -33,7 +33,8 @@ fn localhost() -> ServerName<'static> {
 
 #[tokio::test]
 async fn a_hybrid_probe_and_a_hybrid_peer_agree_on_x25519mlkem768() {
-    // NOTE: the peer offers the classical group first, so the probe's preference decides.
+    // NOTE: rustls 0.23.49 `NamedGroup::rank`; the peer ranks the hybrid first whatever
+    // order either side lists, so its own classical-first list does not decide.
     let peer = KxPeer::start_trusted(vec![kx_group::X25519, kx_group::X25519MLKEM768])
         .expect("the peer starts");
     let agreed = kx_probe(peer.address(), localhost(), peer.roots(), hybrid()).await;
@@ -43,6 +44,10 @@ async fn a_hybrid_probe_and_a_hybrid_peer_agree_on_x25519mlkem768() {
     );
     let seen = peer.handshake(0).expect("the connection is recorded");
     assert_eq!(Some(NamedGroup::X25519MLKEM768), seen.group, "{seen:?}");
+    assert_eq!(
+        Ok(vec![NamedGroup::X25519MLKEM768, NamedGroup::X25519]),
+        peer.offered(0)
+    );
     assert!(seen.completed, "{seen:?}");
     assert_eq!(0, seen.client_certificates, "{seen:?}");
 }
@@ -53,11 +58,16 @@ async fn a_classical_only_side_agrees_on_x25519() {
     let agreed = kx_probe(peer.address(), localhost(), peer.roots(), hybrid()).await;
     assert_eq!(NamedGroup::X25519, agreed.expect("the handshake completes"));
     assert_eq!(Ok(Some(NamedGroup::X25519)), peer.first());
+    assert_eq!(
+        Ok(vec![NamedGroup::X25519MLKEM768, NamedGroup::X25519]),
+        peer.offered(0)
+    );
 
     let peer = KxPeer::start_trusted(hybrid()).expect("the peer starts");
     let agreed = kx_probe(peer.address(), localhost(), peer.roots(), classical()).await;
     assert_eq!(NamedGroup::X25519, agreed.expect("the handshake completes"));
     assert_eq!(Ok(Some(NamedGroup::X25519)), peer.first());
+    assert_eq!(Ok(vec![NamedGroup::X25519]), peer.offered(0));
 }
 
 #[tokio::test]
@@ -81,6 +91,10 @@ async fn a_client_that_refuses_the_certificate_still_shows_its_group() {
         let seen = peer.handshake(0).expect("the connection is recorded");
         assert_eq!(Some(want), seen.group, "{seen:?}");
         assert!(!seen.completed, "{seen:?}");
+        assert_eq!(
+            Ok(vec![NamedGroup::X25519MLKEM768, NamedGroup::X25519]),
+            peer.offered(0)
+        );
     }
 }
 
@@ -253,4 +267,21 @@ fn a_dropped_peer_stops_listening() {
         assert!(Instant::now() < deadline, "the listener still accepts");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn a_connection_that_sends_no_client_hello_is_recorded_as_failed() {
+    use std::io::Write as _;
+    let peer = KxPeer::start(hybrid()).expect("the peer starts");
+    let mut stream = std::net::TcpStream::connect(peer.address()).expect("the peer answers");
+    stream
+        .write_all(b"GET / HTTP/1.1\r\n\r\n")
+        .expect("the bytes are sent");
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .expect("the write side closes");
+    let seen = peer.handshake(0).expect("the connection is recorded");
+    assert_eq!(Ok(Vec::new()), peer.offered(0));
+    assert_eq!(None, seen.group, "{seen:?}");
+    assert!(!seen.completed, "{seen:?}");
 }
