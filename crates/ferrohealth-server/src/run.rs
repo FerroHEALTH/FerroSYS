@@ -145,8 +145,8 @@ impl Run {
             Ok(parsed) => parsed,
             Err(error) => return usage(&error),
         };
-        // NOTE: RFC 10024; rustls 0.23.48 orders its default groups P-384 before
-        // X25519, and a rustls server follows the client's order.
+        // NOTE: RFC 8446 §4.2.7; rustls's default offers P-384 before X25519, and a peer
+        // that follows the client's order takes the first; a rustls 0.23.49 server ranks its own.
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             // An `Err` means another caller installed one first, which serves.
             drop(rustls::crypto::CryptoProvider::install_default(

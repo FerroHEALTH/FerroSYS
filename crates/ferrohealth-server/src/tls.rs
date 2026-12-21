@@ -9,8 +9,10 @@
 //! (RFC 8446) unless `min_version` is lowered to `"1.2"`, which adds TLS 1.2
 //! (RFC 5246) with only the four forward-secret cipher suites RFC 9325 §4.2
 //! recommends (BCP 195). Its TLS 1.3 key
-//! exchange prefers the post-quantum hybrid X25519MLKEM768 (RFC 10024) and
-//! takes X25519, P-256 or P-384 from a peer without it. It asks a
+//! exchange agrees on the post-quantum hybrid X25519MLKEM768 (RFC 10024)
+//! with a client that offers it, and with one that does not on the classical
+//! group rustls 0.23.49 ranks highest of those both sides support: P-384,
+//! then X25519 or P-256, whatever the client's order. It asks a
 //! client certificate as `client_auth` says, verified against
 //! `client_ca_file`, and hands a verified chain to the handlers as
 //! [`PeerCertificates`]. The key file is read through `ferrohealth-secret`,
@@ -167,8 +169,10 @@ macro_rules! tls_keys {
 /// configuration.
 ///
 /// It is the aws-lc-rs provider with its key exchange groups in the order
-/// X25519MLKEM768 (RFC 10024), X25519, P-256 and P-384, its TLS 1.3 cipher
-/// suites, and only the four forward-secret TLS 1.2 suites RFC 9325 §4.2
+/// X25519MLKEM768 (RFC 10024), X25519, P-256 and P-384, the order a client
+/// offers them in; a server over it picks by rustls's own rank, which puts
+/// the hybrid first and P-384 ahead of X25519 and P-256. It keeps the TLS 1.3
+/// cipher suites, and only the four forward-secret TLS 1.2 suites RFC 9325 §4.2
 /// recommends. It decides no protocol version: a configuration built over it
 /// takes [`protocol_versions`] of its `min_version`, so TLS 1.2 is spoken
 /// only where an operator lowers the minimum.

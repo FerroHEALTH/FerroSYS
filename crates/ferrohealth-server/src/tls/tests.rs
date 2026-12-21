@@ -596,6 +596,27 @@ fn a_classical_only_client_still_connects_to_the_listener() {
     }
 }
 
+// NOTE: rustls 0.23.49 `NamedGroup::rank`; a server picks the group it ranks highest of
+// the two lists, P-384 ahead of X25519 and P-256, whatever order the client gives.
+#[test]
+fn a_classical_client_gets_the_classical_group_rustls_ranks_highest() {
+    let files = Files::new();
+    let server = super::server_config_of(&files.section(ClientAuth::None, false), TlsKeys::SERVER)
+        .expect("the files read");
+    let client = pinned_client(
+        &files,
+        offering(vec![
+            rustls::crypto::aws_lc_rs::kx_group::X25519,
+            rustls::crypto::aws_lc_rs::kx_group::SECP256R1,
+            rustls::crypto::aws_lc_rs::kx_group::SECP384R1,
+        ]),
+    );
+    assert_eq!(
+        (NamedGroup::secp384r1, NamedGroup::secp384r1),
+        negotiated(client, server)
+    );
+}
+
 #[test]
 fn a_client_of_this_crate_still_connects_to_a_classical_only_server() {
     let files = Files::new();

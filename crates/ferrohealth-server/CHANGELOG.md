@@ -10,8 +10,23 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `test_peer::KxPeer::offered`: the groups a connection's ClientHello
+  offered, in the client's order (#698). A product's test can now assert
+  the order its client offers, apart from the group the peer picks.
+
 ### Changed
 
+- rustls is required at 0.23.49 or newer (#698). A rustls server from that
+  release picks the key exchange group by its own rank, whatever order the
+  client lists: a post-quantum group first, then P-384, then X25519 and
+  P-256, in TLS 1.2 as in TLS 1.3. The listener agrees on X25519MLKEM768
+  with every client that offers it. With a classical client that offers
+  P-384 beside X25519, it agrees on P-384. A client of this crate still
+  offers X25519MLKEM768 first, then X25519, P-256 and P-384, and with a
+  peer that lacks the hybrid the classical group is the peer's choice.
+  `docs/post-quantum.md` states both.
 - The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
   supported version (`rust-version`), the toolchain minus one minor release
   as every FerroHEALTH crate does; it was 1.98. The manifest no longer sets
