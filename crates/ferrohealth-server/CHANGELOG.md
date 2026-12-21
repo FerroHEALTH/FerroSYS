@@ -10,6 +10,8 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-21
+
 ### Added
 
 - `test_peer::KxPeer::offered`: the groups a connection's ClientHello
@@ -1098,7 +1100,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.0...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.1...HEAD
+[0.17.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.0...ferrohealth-server-v0.17.1
 [0.17.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.7...ferrohealth-server-v0.17.0
 [0.16.7]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.6...ferrohealth-server-v0.16.7
 [0.16.6]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.5...ferrohealth-server-v0.16.6
