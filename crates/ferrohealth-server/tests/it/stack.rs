@@ -6,6 +6,8 @@
 
 mod admission;
 mod compression;
+#[cfg(feature = "console")]
+mod console_page;
 mod decoding;
 mod headers;
 mod lines;

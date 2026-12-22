@@ -117,8 +117,11 @@ runs the same stack, the same health routes and the same shutdown.
   Content-Security-Policy and the security headers beside it: a nonce
   policy for a hydrated console (`ConsoleHeaders::new`), or
   `script-src 'self'; style-src 'self'` with no nonce for a server-rendered
-  one (`ConsoleHeaders::server_rendered`), and `same_origin`, which refuses
-  a state-changing request another site sent.
+  one (`ConsoleHeaders::server_rendered`); `same_origin`, which refuses
+  a state-changing request another site sent; and `console_page`, which
+  sends a refused form back to its own page: the console's script names that
+  page in the `Console-Page` header, and `console_page::referer` makes it the
+  request's `Referer`.
 - `test_peer` (feature `test-peer`, enabled in a product's
   `[dev-dependencies]` only) is the TLS 1.3 key exchange test peer and
   probe. `KxPeer` listens on a loopback port, offers only the groups a test
