@@ -10,6 +10,15 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `console_page` (feature `console`): the page a refused console form goes
+  back to (#701). The console's script names the page each visit leaves in the
+  `Console-Page` header, and the middleware `console_page::referer` makes it
+  the request's `Referer`, which the browser leaves out under `no-referrer`.
+  A page of another origin, a malformed value and a repeated header are
+  ignored.
+
 ## [0.17.1] - 2026-12-21
 
 ### Added

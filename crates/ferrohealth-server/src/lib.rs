@@ -53,8 +53,9 @@
 //! [`build_info`] the build facts and the boot banner,
 //! and `console` (feature `console`) the browser security headers of an
 //! operator console, with `same_origin` the check of its state-changing
-//! requests. `test_peer` (feature `test-peer`, for a product's
-//! `[dev-dependencies]`) is the TLS 1.3 key exchange test peer and probe.
+//! requests and `console_page` the page a refused form goes back to.
+//! `test_peer` (feature `test-peer`, for a product's `[dev-dependencies]`) is
+//! the TLS 1.3 key exchange test peer and probe.
 //!
 //! The stack answers with the status codes and `Retry-After` of RFC 9110
 //! and writes the problem details of RFC 9457; no specification governs
@@ -68,6 +69,8 @@ pub mod cli;
 pub mod client_address;
 #[cfg(feature = "console")]
 pub mod console;
+#[cfg(feature = "console")]
+pub mod console_page;
 mod decoding;
 mod edge;
 pub mod health;
