@@ -151,10 +151,24 @@ pub fn install(
     section: &TelemetrySection,
     service: Service,
 ) -> Result<Installed, TelemetryBuildError> {
+    install_on(section, service, &Console::detect())
+}
+
+/// Builds and installs the telemetry as [`install`] does, on `console`, for a
+/// product that forces or silences a target.
+///
+/// # Errors
+///
+/// Returns every error of [`install`].
+pub fn install_on(
+    section: &TelemetrySection,
+    service: Service,
+    console: &Console,
+) -> Result<Installed, TelemetryBuildError> {
     let (telemetry, clearing) = build(section, service)?;
     let telemetry = Arc::new(telemetry);
     let filter = telemetry
-        .install(section, &Console::detect())
+        .install(section, console)
         .map_err(TelemetryBuildError::Install)?;
     ferrohealth_telemetry::panic::install_hook();
     Ok(Installed {

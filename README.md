@@ -77,7 +77,7 @@ reference from its types.
 
 ## Install
 
-The crates need Rust 1.98 or newer (edition 2024). Every FerroHEALTH
+The crates need Rust 1.99 or newer (edition 2024). Every FerroHEALTH
 product pins each crate exactly and moves one pin at a time, so its
 lockfile alone decides the build:
 
@@ -85,9 +85,9 @@ lockfile alone decides the build:
 [dependencies]
 ferrohealth-secret = "=0.2.3"
 ferrohealth-config = "=0.5.3"
-ferrohealth-telemetry = { version = "=0.6.5", features = ["otlp", "prometheus", "axum"] }
+ferrohealth-telemetry = { version = "=0.6.6", features = ["otlp", "prometheus", "axum"] }
 ferrohealth-health = { version = "=0.1.1", features = ["registry"] }
-ferrohealth-server = { version = "=0.17.2", features = ["otlp"] }
+ferrohealth-server = { version = "=0.17.3", features = ["otlp"] }
 ferrohealth-usage-report = { version = "=0.10.0", features = ["telemetry"] }
 ferrohealth-openpgp-pq = { version = "=0.2.0", default-features = false }
 ```

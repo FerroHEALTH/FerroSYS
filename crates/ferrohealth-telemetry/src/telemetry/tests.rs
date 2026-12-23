@@ -123,6 +123,38 @@ fn a_forced_target_logs_under_an_error_only_filter() {
 }
 
 #[test]
+fn a_silenced_target_writes_nothing_under_any_filter_and_names_no_span() {
+    for format in [Format::Json, Format::Pretty] {
+        let capture = Capture::default();
+        let console = Console::new(false, None)
+            .force(Filter::new("framework::request=trace").expect("parses"))
+            .silence("framework::request");
+        let layers = telemetry()
+            .layers(&section(format, "trace"), &console, capture.clone())
+            .expect("the layers build");
+        let handle = layers.filter.clone();
+        tracing::subscriber::with_default(
+            tracing_subscriber::registry().with(layers.layers),
+            || {
+                let span =
+                    tracing::error_span!(target: "framework::request", "request", path = "Qz7path");
+                let _inside = span.enter();
+                tracing::error!(target: "framework::request", "Qz7line");
+                tracing::error!(target: "framework::request::inner", "Qz7inner");
+                tracing::info!(target: "framework::requests", "Qz7neighbour");
+                handle.replace("trace").expect("the filter swaps");
+                tracing::error!(target: "framework::request", "Qz7again");
+            },
+        );
+        let text = capture.text();
+        for silent in ["Qz7path", "Qz7line", "Qz7inner", "Qz7again"] {
+            assert!(!text.contains(silent), "{format:?}: {silent}: {text}");
+        }
+        assert!(text.contains("Qz7neighbour"), "{format:?}: {text}");
+    }
+}
+
+#[test]
 fn the_handle_swaps_the_filter_keeps_the_forced_directives_and_refuses_a_bad_one() {
     let capture = Capture::default();
     let console =

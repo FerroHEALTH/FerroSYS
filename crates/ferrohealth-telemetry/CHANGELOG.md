@@ -10,6 +10,15 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-23
+
+### Added
+
+- `telemetry::Console::silence`: a target the console never writes, neither
+  its events nor its spans, whatever `telemetry.filter` and the forced
+  directives say (#702). A product whose framework logs the raw path of a
+  request keeps that line out of its log with it.
+
 ### Changed
 
 - The crate builds with Rust 1.100.1 and declares Rust 1.99 as its minimum
@@ -352,7 +361,8 @@ released by the tag `ferrohealth-telemetry-vX.Y.Z`.
   path, a header value, an unlisted query value or the client's request id;
   a `Recorder` sees every finished request (#15).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.5...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.6...HEAD
+[0.6.6]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.5...ferrohealth-telemetry-v0.6.6
 [0.6.5]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.4...ferrohealth-telemetry-v0.6.5
 [0.6.4]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.3...ferrohealth-telemetry-v0.6.4
 [0.6.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-telemetry-v0.6.2...ferrohealth-telemetry-v0.6.3

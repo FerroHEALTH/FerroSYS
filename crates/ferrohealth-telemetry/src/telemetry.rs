@@ -422,7 +422,15 @@ impl Telemetry {
             Some(forced) => forced.env_filter()?,
             None => EnvFilter::new(LevelFilter::OFF.to_string()),
         };
-        let shown = configured.or(forced);
+        let silenced = console.silenced.clone();
+        // NOTE: no specification governs this: our own design; a target is silenced for
+        // its spans too, so no line shows a field of one.
+        let audible = filter::filter_fn(move |metadata| {
+            !silenced
+                .iter()
+                .any(|silent| within(metadata.target(), silent))
+        });
+        let shown = configured.or(forced).and(audible);
         let console = console::layer(rendering, ansi, writer);
         let mut layers = vec![match rendering {
             Rendering::Json => console.with_filter(console::EventsOnly.and(shown)).boxed(),
@@ -547,13 +555,22 @@ impl Drop for Telemetry {
     }
 }
 
+/// Whether `target` is `module` or a module inside it.
+fn within(target: &str, module: &str) -> bool {
+    target
+        .strip_prefix(module)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+}
+
 /// How the console is drawn: whether stdout is a terminal, whether
-/// `NO_COLOR` asks for no colour, and the directives no filter can drop.
+/// `NO_COLOR` asks for no colour, the directives no filter can drop and the
+/// targets no filter can bring back.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Console {
     terminal: bool,
     no_color: bool,
     forced: Option<Filter>,
+    silenced: Vec<String>,
 }
 
 impl Console {
@@ -568,6 +585,7 @@ impl Console {
             // turns colour off, whatever its value.
             no_color: no_color.is_some_and(|value| !value.is_empty()),
             forced: None,
+            silenced: Vec::new(),
         }
     }
 
@@ -594,6 +612,18 @@ impl Console {
     #[must_use]
     pub fn force(mut self, directives: Filter) -> Self {
         self.forced = Some(directives);
+        self
+    }
+
+    /// Never writes an event or a span of `target`, or of a module inside
+    /// it, whatever the configured filter and the forced directives say,
+    /// such as a framework's request line that names the raw path.
+    ///
+    /// It decides what the console writes and nothing else, and a call adds
+    /// to the targets of the calls before it.
+    #[must_use]
+    pub fn silence(mut self, target: impl Into<String>) -> Self {
+        self.silenced.push(target.into());
         self
     }
 
