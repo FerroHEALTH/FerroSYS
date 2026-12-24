@@ -181,22 +181,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c3610892ee6e0cbce8ae2700349fcf8f98adb0dbfbee85aec3c9179d29cc072"
 dependencies = [
  "base64ct",
- "blake2 0.10.6",
+ "blake2",
  "cpufeatures 0.2.17",
- "password-hash 0.5.0",
+ "password-hash",
  "zeroize",
-]
-
-[[package]]
-name = "argon2"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
-dependencies = [
- "base64ct",
- "blake2 0.11.0",
- "cpufeatures 0.3.1",
- "password-hash 0.6.1",
 ]
 
 [[package]]
@@ -454,15 +442,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
 dependencies = [
  "digest 0.10.7",
-]
-
-[[package]]
-name = "blake2"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
-dependencies = [
- "digest 0.11.3",
 ]
 
 [[package]]
@@ -1376,7 +1355,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 name = "ferrohealth-config"
 version = "0.5.3"
 dependencies = [
- "ferrohealth-secret 0.2.3",
+ "ferrohealth-secret",
  "percent-encoding",
  "schemars",
  "serde",
@@ -1386,20 +1365,6 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "ferrohealth-config"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "acc4868b07f85156de9fb33de53f1292abe463c1dd279484ee78e5385c6947db"
-dependencies = [
- "ferrohealth-secret 0.2.2",
- "percent-encoding",
- "serde",
- "thiserror",
- "toml",
- "tracing",
 ]
 
 [[package]]
@@ -1433,8 +1398,8 @@ dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
  "clap",
- "ferrohealth-config 0.5.3",
- "ferrohealth-secret 0.2.3",
+ "ferrohealth-config",
+ "ferrohealth-secret",
  "ferrohealth-server",
  "ferrohealth-smart",
  "hdrhistogram",
@@ -1457,18 +1422,6 @@ dependencies = [
  "url",
  "uuid",
  "wiremock",
-]
-
-[[package]]
-name = "ferrohealth-secret"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19300614da2ee96deb154c40ff231a1d8296147e8194f7ab5472e21245095d87"
-dependencies = [
- "secrecy",
- "serde",
- "thiserror",
- "url",
 ]
 
 [[package]]
@@ -1497,9 +1450,9 @@ dependencies = [
  "clap",
  "criterion",
  "der 0.8.3",
- "ferrohealth-config 0.5.3",
+ "ferrohealth-config",
  "ferrohealth-health",
- "ferrohealth-secret 0.2.3",
+ "ferrohealth-secret",
  "ferrohealth-telemetry",
  "http",
  "http-body-util",
@@ -1536,27 +1489,9 @@ dependencies = [
 
 [[package]]
 name = "ferrohealth-smart"
-version = "0.41.4"
+version = "0.45.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93b3a98ed0142e26a3772e3ff3a6438ada1d5a2fce63e5b28db3ec90f1afbe48"
-dependencies = [
- "argon2 0.6.0",
- "aws-lc-rs",
- "base64 0.23.1",
- "ferrohealth-config 0.5.3 (registry+https://github.com/rust-lang/crates.io-index)",
- "ferrohealth-secret 0.2.2",
- "http",
- "jiff",
- "rustls",
- "secrecy",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "toml",
- "tracing",
- "url",
-]
+checksum = "0b6aeafec804611e7394fe7d12c1ae59bda5f1f7dd3ed768375ab0f86467df8d"
 
 [[package]]
 name = "ferrohealth-telemetry"
@@ -1564,8 +1499,8 @@ version = "0.6.5"
 dependencies = [
  "axum",
  "criterion",
- "ferrohealth-config 0.5.3",
- "ferrohealth-secret 0.2.3",
+ "ferrohealth-config",
+ "ferrohealth-secret",
  "http",
  "hyper-util",
  "log",
@@ -1598,7 +1533,7 @@ name = "ferrohealth-usage-report"
 version = "0.10.0"
 dependencies = [
  "axum",
- "ferrohealth-config 0.5.3",
+ "ferrohealth-config",
  "ferrohealth-server",
  "ferrohealth-telemetry",
  "http",
@@ -2979,15 +2914,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "password-hash"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
-dependencies = [
- "phc",
-]
-
-[[package]]
 name = "pem"
 version = "4.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3022,7 +2948,7 @@ dependencies = [
  "aes",
  "aes-gcm",
  "aes-kw",
- "argon2 0.5.3",
+ "argon2",
  "base64 0.22.1",
  "bitfields",
  "block-padding",
@@ -3079,16 +3005,6 @@ dependencies = [
  "twofish",
  "x25519-dalek",
  "zeroize",
-]
-
-[[package]]
-name = "phc"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
-dependencies = [
- "base64ct",
- "ctutils",
 ]
 
 [[package]]
@@ -3848,7 +3764,6 @@ version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
 dependencies = [
- "serde",
  "zeroize",
 ]
 
