@@ -359,6 +359,7 @@ pub struct PeerCertificates(pub Arc<[CertificateDer<'static>]>);
 pub struct ReloadableTls {
     section: TlsSection,
     keys: TlsKeys,
+    protocols: bool,
     current: RwLock<Arc<ServerConfig>>,
 }
 
@@ -382,7 +383,20 @@ impl ReloadableTls {
             current: RwLock::new(server_config_of(section, keys)?),
             section: section.clone(),
             keys,
+            protocols: true,
         })
+    }
+
+    /// Offers no application protocol by ALPN (RFC 7301), in place of HTTP/2 and
+    /// HTTP/1.1: for a listener that speaks another protocol over TLS.
+    #[must_use]
+    pub fn without_http(self) -> Self {
+        let current = offering_none(self.current());
+        Self {
+            current: RwLock::new(current),
+            protocols: false,
+            ..self
+        }
     }
 
     /// The keys every fault names.
@@ -413,10 +427,22 @@ impl ReloadableTls {
     /// Returns every error of [`server_config_of`]; the running configuration
     /// stays.
     pub fn reload(&self) -> Result<(), TlsError> {
-        let fresh = server_config_of(&self.section, self.keys)?;
+        let read = server_config_of(&self.section, self.keys)?;
+        let fresh = if self.protocols {
+            read
+        } else {
+            offering_none(read)
+        };
         *self.current.write().unwrap_or_else(PoisonError::into_inner) = fresh;
         Ok(())
     }
+}
+
+/// `config` offering no application protocol.
+fn offering_none(config: Arc<ServerConfig>) -> Arc<ServerConfig> {
+    let mut config = Arc::unwrap_or_clone(config);
+    config.alpn_protocols.clear();
+    Arc::new(config)
 }
 
 /// The healthcheck's TLS: it accepts exactly the leaf certificate the
@@ -524,6 +550,8 @@ impl ServerCertVerifier for Pinned {
         self.algorithms.supported_schemes()
     }
 }
+
+mod keep;
 
 #[cfg(test)]
 mod tests;
