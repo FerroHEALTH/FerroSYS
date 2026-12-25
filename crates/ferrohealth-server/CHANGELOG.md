@@ -10,6 +10,8 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-25
+
 ### Added
 
 - `tls::ReloadableTls::keep`: reads a listener's TLS files again on every
@@ -1120,7 +1122,8 @@ Shipped with functional changes because: the two fixes beside it are in the same
 - `console` (feature `console`): the nonce Content-Security-Policy and the
   security headers of an operator console (#17).
 
-[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.2...HEAD
+[Unreleased]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.3...HEAD
+[0.17.3]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.2...ferrohealth-server-v0.17.3
 [0.17.2]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.1...ferrohealth-server-v0.17.2
 [0.17.1]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.17.0...ferrohealth-server-v0.17.1
 [0.17.0]: https://github.com/FerroHEALTH/FerroSYS/compare/ferrohealth-server-v0.16.7...ferrohealth-server-v0.17.0
