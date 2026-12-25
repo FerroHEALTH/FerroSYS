@@ -49,7 +49,11 @@ async fn on_signal(_tls: &ReloadableTls) {
 /// Reads the files of `tls` again every `reload_interval`, never when the table
 /// sets none.
 async fn on_interval(tls: &ReloadableTls) {
-    let Some(period) = tls.section().reload_interval.map(|every| every.get()) else {
+    let Some(period) = tls
+        .section()
+        .reload_interval
+        .map(ferrohealth_config::units::Duration::get)
+    else {
         return;
     };
     every(tls, period).await;
