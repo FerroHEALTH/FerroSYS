@@ -711,3 +711,35 @@ fn the_platform_verifier_is_built_once_and_shared() {
     let again = super::platform_verifier(provider()).expect("a verifier");
     assert!(Arc::ptr_eq(&first, &again), "the system store is read once");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_kept_listener_takes_a_renewed_certificate_at_its_interval() {
+    let files = Files::new();
+    let mut section = files.section(ClientAuth::Required, false);
+    section.reload_interval = Some(ferrohealth_config::units::Duration::from_secs(60));
+    let tls = Arc::new(ReloadableTls::new(&section).expect("the files read"));
+    let before = tls.current();
+    let kept = tokio::spawn(Arc::clone(&tls).keep());
+    // The clock is paused, so it moves only while every task waits.
+    tokio::time::sleep(Duration::from_secs(59)).await;
+    assert!(Arc::ptr_eq(&before, &tls.current()), "the interval is open");
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let read = tls.current();
+    assert!(!Arc::ptr_eq(&before, &read), "the files were read again");
+    write(files.dir.path(), "server.key", "no key here");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(Arc::ptr_eq(&read, &tls.current()), "what ran before stays");
+    kept.abort();
+}
+
+#[test]
+fn a_listener_without_http_offers_no_protocol_before_and_after_a_reload() {
+    let files = Files::new();
+    let section = files.section(ClientAuth::Required, false);
+    let http = ReloadableTls::new(&section).expect("the files read");
+    assert_eq!(2, http.current().alpn_protocols.len());
+    let other = http.without_http();
+    assert_eq!(0, other.current().alpn_protocols.len());
+    other.reload().expect("the files read again");
+    assert_eq!(0, other.current().alpn_protocols.len());
+}

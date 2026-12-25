@@ -504,17 +504,10 @@ where
         let connections = Connections::new(app, None, bounds);
         return Ok(drive(listener, connections, lifecycle, signal, delay, bound).await);
     };
-    let section = tls.section().clone();
-    let reloads = tokio::spawn(reload_on_signal(Arc::clone(&tls)));
-    let interval = section
-        .reload_interval
-        .map(|every| tokio::spawn(reload_every(Arc::clone(&tls), every.get())));
+    let kept = tokio::spawn(Arc::clone(&tls).keep());
     let connections = Connections::new(app, Some(tls), bounds);
     let served = drive(listener, connections, lifecycle, signal, delay, bound).await;
-    reloads.abort();
-    if let Some(interval) = interval {
-        interval.abort();
-    }
+    kept.abort();
     Ok(served)
 }
 
@@ -628,54 +621,6 @@ where
     }
     signalled.abort();
     outcome
-}
-
-/// Reads the listener's TLS files again on every `SIGHUP`.
-async fn reload_on_signal(tls: Arc<crate::tls::ReloadableTls>) {
-    #[cfg(unix)]
-    {
-        let mut hangups = match tokio::signal::unix::signal(
-            tokio::signal::unix::SignalKind::hangup(),
-        ) {
-            Ok(hangups) => hangups,
-            Err(error) => {
-                tracing::error!(%error, "cannot listen for SIGHUP; the TLS files are not read again on it");
-                return;
-            }
-        };
-        while hangups.recv().await.is_some() {
-            reload(&tls, "SIGHUP");
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _unused: &Arc<crate::tls::ReloadableTls> = &tls;
-        std::future::pending::<()>().await;
-    }
-}
-
-/// Reads the listener's TLS files again every `period`.
-#[expect(
-    clippy::infinite_loop,
-    reason = "the reload runs until its task is dropped, and an async fn cannot return `!`"
-)]
-async fn reload_every(tls: Arc<crate::tls::ReloadableTls>, period: Duration) {
-    let mut ticks = tokio::time::interval(period);
-    ticks.tick().await;
-    loop {
-        ticks.tick().await;
-        reload(&tls, "interval");
-    }
-}
-
-/// Reads the TLS files again, and logs the outcome.
-fn reload(tls: &crate::tls::ReloadableTls, cause: &'static str) {
-    match tls.reload() {
-        Ok(()) => tracing::info!(cause, "the TLS files were read again"),
-        Err(error) => {
-            tracing::error!(cause, %error, "the TLS files do not read; the running configuration stays");
-        }
-    }
 }
 
 /// The server could not serve.

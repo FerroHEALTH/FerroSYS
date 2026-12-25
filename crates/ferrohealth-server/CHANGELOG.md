@@ -10,6 +10,15 @@ released by the tag `ferrohealth-server-vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- `tls::ReloadableTls::keep`: reads a listener's TLS files again on every
+  `SIGHUP` and every `reload_interval`, as `serve::run` does for the HTTP listener,
+  for a product with a listener of its own (#715). The log line names the key of the
+  certificate file, so two listeners are told apart.
+- `tls::ReloadableTls::without_http`: a listener that speaks no HTTP, such as one
+  for MLLP, offers no application protocol by ALPN (#715).
+
 ## [0.17.2] - 2026-12-22
 
 ### Added
