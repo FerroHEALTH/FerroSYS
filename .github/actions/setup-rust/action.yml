@@ -28,12 +28,14 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+    - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       with:
         components: ${{ inputs.components }}
         target: ${{ inputs.target }}
         cache: ${{ inputs.cache }}
         cache-save-if: ${{ inputs.cache-save-if }}
-        # An empty value keeps the action from exporting RUSTFLAGS=-D warnings
-        # to every later step; clippy carries -D warnings on its own line.
-        rustflags: ""
+        # Cargo's own default: a warning fails the build only where a command
+        # denies it, as clippy's -D warnings does. The action's default, "deny",
+        # fails every later cargo step on one. It exports CARGO_BUILD_WARNINGS,
+        # and the cache key hashes every CARGO variable.
+        build-warnings: warn
