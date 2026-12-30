@@ -11,7 +11,8 @@ use std::process::{Command, Output, Stdio};
 
 use pgp::composed::{ArmorOptions, KeyType, SecretKeyParamsBuilder};
 use pgp::types::KeyVersion;
-use rand::rngs::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 
 use crate::support::{A3_CERTIFICATE, A3_MESSAGE, A3_SIGNATURE};
 
@@ -360,7 +361,11 @@ fn certs_with_secret_material_or_another_algorithm_are_refused() {
         .version(KeyVersion::V6)
         .can_sign(true)
         .primary_user_id("Classical <c@example.org>".into());
-    let classical = params.build().unwrap().generate(OsRng).unwrap();
+    let classical = params
+        .build()
+        .unwrap()
+        .generate(&mut UnwrapErr(SysRng))
+        .unwrap();
     let armored = classical
         .to_public_key()
         .to_armored_string(ArmorOptions::default())

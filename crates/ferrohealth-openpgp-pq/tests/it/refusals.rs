@@ -21,7 +21,8 @@ use pgp::types::{
     ExpirationDuration, KeyDetails as _, KeyVersion, Password, PublicParams, SignatureBytes,
     Timestamp,
 };
-use rand::rngs::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 
 use crate::support::{a3_certificate, a3_key, generated};
 
@@ -38,7 +39,7 @@ fn unsigned(config: SignatureConfig) -> Signature {
 
 fn config(typ: SignatureType, hash: HashAlgorithm, subpackets: Vec<Subpacket>) -> SignatureConfig {
     let mut config = SignatureConfig::v6(
-        OsRng,
+        &mut UnwrapErr(SysRng),
         typ,
         PublicKeyAlgorithm::from(composite::ALGORITHM_ID),
         hash,
@@ -60,7 +61,11 @@ fn rpgp_key(key_type: KeyType, version: KeyVersion) -> pgp::composed::SignedSecr
         .version(version)
         .can_sign(true)
         .primary_user_id("Other <other@example.org>".into());
-    params.build().unwrap().generate(OsRng).unwrap()
+    params
+        .build()
+        .unwrap()
+        .generate(&mut UnwrapErr(SysRng))
+        .unwrap()
 }
 
 #[test]
@@ -210,7 +215,7 @@ fn keys_of_another_algorithm_are_refused_before_any_rpgp_cryptography() {
     // A signature made by rPGP's Ed25519 code is refused on its algorithm,
     // before any hashing or verification runs.
     let mut config = SignatureConfig::v6(
-        OsRng,
+        &mut UnwrapErr(SysRng),
         SignatureType::Binary,
         ed25519.primary_key.algorithm(),
         HashAlgorithm::Sha256,

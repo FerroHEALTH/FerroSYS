@@ -10,6 +10,27 @@ released by the tag `ferrohealth-openpgp-pq-vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+### Changed
+
+- Breaking: the crate requires `pgp` (rPGP) 0.23 in place of 0.22. rPGP
+  types are part of the public API, so a product that names one moves to
+  `pgp` 0.23 in the same change as this release. rPGP 0.23 takes its random
+  numbers from `rand` 0.10, so a product that calls an rPGP function with a
+  generator of `rand` 0.8 moves that too (#593).
+
+### Security
+
+Shipped with functional changes because: rPGP reaches the fixed versions
+only in 0.23, which is a breaking release of a public dependency.
+
+- `rsa` moves to 0.10, which fixes the timing side channel of RSA private-key
+  operations (GHSA-c38w-74pg-36hr, RUSTSEC-2023-0071). `crypto-bigint` 0.5
+  (RUSTSEC-2026-0387) and `curve25519-dalek` 4.1 (RUSTSEC-2026-0620) leave
+  the dependencies with it. This crate never ran the affected code of the
+  three, and their OpenVEX statements are deleted (#593).
+
 ## [0.2.0] - 2026-12-15
 
 ### Changed

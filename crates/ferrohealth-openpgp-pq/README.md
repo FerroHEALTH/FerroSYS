@@ -98,13 +98,9 @@ and does not decrypt.
 
 ## Security
 
-`pgp` 0.22 links `rsa` 0.9 (RUSTSEC-2023-0071) and `crypto-bigint` 0.5
-(RUSTSEC-2026-0387) whether or not they run. This crate runs neither: it
-refuses every key and signature of another algorithm before using it, and
-computes both halves in aws-lc-rs. FerroSYS accepts the two advisories with
-OpenVEX statements in
-[`security/vex/`](https://github.com/FerroHEALTH/FerroSYS/tree/main/security/vex),
-which name the rPGP release that ends each.
+`pgp` 0.23 links `rsa` 0.10 and `crypto-bigint` 0.7 whether or not they run.
+This crate runs neither: it refuses every key and signature of another
+algorithm before using it, and computes both halves in aws-lc-rs.
 
 ## Specifications
 
