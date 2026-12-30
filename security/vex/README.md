@@ -5,10 +5,10 @@
 
 Vulnerability Exploitability eXchange documents, in
 [OpenVEX](https://github.com/openvex/spec/blob/main/OPENVEX-SPEC.md) format,
-stating whether a finding affects what FerroSYS publishes. The statements
-today concern `ferrohealth-openpgp-pq` on crates.io
-(`pkg:cargo/ferrohealth-openpgp-pq`), the one crate whose graph carries an
-accepted advisory.
+stating whether a finding affects what FerroSYS publishes. No
+advisory is accepted today, so the document holds no statement. A statement
+is about `ferrohealth-openpgp-pq` on crates.io
+(`pkg:cargo/ferrohealth-openpgp-pq`), the crate whose graph carries rPGP.
 
 A VEX document is the machine-readable form of an argument. Each statement
 names the vulnerability, the product, a `status`, a `justification` from the

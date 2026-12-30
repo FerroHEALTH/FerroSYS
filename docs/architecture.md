@@ -81,14 +81,12 @@ FerroEHR signs its version signatures, access-log checkpoints and system-log
 seals with it, and the licence tooling calls its `ferrohealth-sop` binary,
 a subset of the Stateless OpenPGP command line
 (draft-dkg-openpgp-stateless-cli-16), in place of GnuPG, which has no
-ML-DSA. rPGP 0.22 reads and writes the packets with its `pqc` feature off,
+ML-DSA. rPGP 0.23 reads and writes the packets with its `pqc` feature off,
 which keeps `ml-dsa` 0.0.4 and RUSTSEC-2025-0144 out of the graph; the
 crate's key type implements rPGP's `KeyDetails`, `SigningKey` and
 `VerifyingKey`, and aws-lc-rs computes both halves. It takes no other
-FerroSYS crate. rPGP links `rsa` 0.9 and `crypto-bigint` 0.5 whatever runs;
-the two advisories on them are accepted with OpenVEX statements under
-`security/vex/`, because the crate refuses every other algorithm before
-using it.
+FerroSYS crate. rPGP links `rsa` 0.10 and `crypto-bigint` 0.7 whatever runs,
+and the crate refuses every other algorithm before using it.
 
 ### Dependency direction
 

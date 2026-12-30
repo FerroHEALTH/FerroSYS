@@ -15,7 +15,8 @@ use pgp::types::{
     Fingerprint, KeyDetails as _, KeyVersion, PacketHeaderVersion, Password, PlainSecretParams,
     SecretParams, SignedUser, Tag, Timestamp,
 };
-use rand::rngs::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 
 use crate::certificate::Certificate;
 use crate::composite::{self, CompositeSecretKey, HASH};
@@ -51,7 +52,7 @@ impl Key {
         flags.set_certify(true);
         flags.set_sign(true);
         let mut direct = SignatureConfig::v6(
-            OsRng,
+            &mut UnwrapErr(SysRng),
             SignatureType::Key,
             PublicKeyAlgorithm::from(composite::ALGORITHM_ID),
             HASH,
@@ -76,7 +77,7 @@ impl Key {
         for (index, user_id) in user_ids.iter().enumerate() {
             let id = UserId::from_str(PacketHeaderVersion::New, user_id)?;
             let mut certification = SignatureConfig::v6(
-                OsRng,
+                &mut UnwrapErr(SysRng),
                 SignatureType::CertPositive,
                 PublicKeyAlgorithm::from(composite::ALGORITHM_ID),
                 HASH,
@@ -193,7 +194,9 @@ impl Key {
         if self.is_locked() {
             return Err(Error::AlreadyLocked);
         }
-        self.signed.primary_key.set_password(OsRng, password)?;
+        self.signed
+            .primary_key
+            .set_password(&mut UnwrapErr(SysRng), password)?;
         Ok(())
     }
 
@@ -257,7 +260,7 @@ impl Signer {
             return Err(Error::OutsideValidity);
         }
         let mut config = SignatureConfig::v6(
-            OsRng,
+            &mut UnwrapErr(SysRng),
             mode.signature_type(),
             PublicKeyAlgorithm::from(composite::ALGORITHM_ID),
             HASH,
